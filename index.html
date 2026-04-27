@@ -29,6 +29,8 @@
   <div id="start-overlay" style="display:none">
     <div id="game-title"></div>
     <div id="start-tagline" style="font-size:13px; color:var(--dim); font-family:'Space Mono',monospace; letter-spacing:0.1em;"></div>
+    <button id="continue-btn" style="display:none">CONTINUE ▶</button>
+    <div id="continue-from" style="display:none"></div>
     <button id="start-btn">BEGIN ▶</button>
   </div>
 
@@ -168,8 +170,36 @@
 
   function initEngine() {
     const settings = loadSettings();
+
+    // ── Save / restore ────────────────────────────
+    const saveKey = `rsvp-save-${storyId}`;
+
+    function getSave() {
+      try { return JSON.parse(localStorage.getItem(saveKey)); } catch { return null; }
+    }
+
+    settings.onPassageLoad = (passage, vars) => {
+      localStorage.setItem(saveKey, JSON.stringify({ passage, vars }));
+    };
+
     const engine = new RSVPEngine(GAME_TEXT, settings);
     applyDisplaySettings(settings);
+
+    // Show Continue button if a valid save exists for this story
+    const save = getSave();
+    const continueBtn  = document.getElementById('continue-btn');
+    const continueFrom = document.getElementById('continue-from');
+    if (save?.passage && engine.passages[save.passage]) {
+      continueBtn.style.display  = '';
+      continueFrom.style.display = '';
+      continueFrom.textContent   = `from: ${save.passage}`;
+      continueBtn.addEventListener('click', () => engine.restoreFrom(save.passage, save.vars));
+    }
+
+    // Fresh start — clear save so Continue doesn't reappear until progress is made
+    document.getElementById('start-btn').addEventListener('click', () => {
+      localStorage.removeItem(saveKey);
+    });
 
     // ── Settings panel ────────────────────────────
 

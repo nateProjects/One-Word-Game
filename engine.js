@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 1.9.0
+// Version 2.0.0
 
-const ENGINE_VERSION = '1.9.0';
+const ENGINE_VERSION = '2.0.0';
 
 const SETTINGS_DEFAULTS = {
   darkMode:       true,
@@ -439,7 +439,17 @@ class RSVPEngine {
     this.passageNameEl.textContent = name;
     this.updateSpeedDisplay();
 
+    if (typeof this.settings.onPassageLoad === 'function') {
+      this.settings.onPassageLoad(name, { ...this.vars });
+    }
+
     this.processNext();
+  }
+
+  restoreFrom(passageName, savedVars) {
+    Object.assign(this.vars, savedVars || {});
+    this.startOverlay.style.display = 'none';
+    this.loadPassage(passageName);
   }
 
   updateSpeedDisplay() {

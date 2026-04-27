@@ -325,7 +325,7 @@ ___
 | Flash effect `??word??` | ✅ Complete |
 | Touch / mobile support | ✅ Complete |
 | Arrow-key choice navigation | ✅ Complete |
-| Save / load progress | 🔲 Planned |
+| Save / load progress | ✅ Complete |
 | Multiple themes (light, dark, high contrast) | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
@@ -335,6 +335,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.0.0 | Auto-save progress: passage name and variable state saved to localStorage on every passage transition (`rsvp-save-{storyId}` key). Start screen shows CONTINUE ▶ (filled, primary) if a valid save exists for the current story, alongside BEGIN ▶ (outlined, fresh start). BEGIN clears the save. Each story has its own independent save slot. |
 | v1.9.0 | Touch / mobile support: `touchend` handlers on word stage and rotating choice, `touch-action: manipulation` removes 300ms tap delay, `overscroll-behavior: none` prevents iOS bounce, `-webkit-tap-highlight-color` suppressed, responsive layout for small screens. High contrast theme: black/white/yellow palette, no scanlines, all animations suppressed; toggle in settings panel; applied on launcher too. |
 | v1.8.0 | Arrow-key choice navigation: ↑↓ moves highlight between sequence choices, Enter/Space confirms, number keys 1–9 select directly. Mouse hover syncs with keyboard index. Corner hint updated. |
 | v1.7.0 | Text size setting (S/M/L) in settings panel. Flash inline effect `??word??` — rapid double-blink for emphasis; respects `skipEffects` and hard mode. `random()` in `{set}` expressions: `random(1,3)` for integer range, `random(a,b,c)` for explicit pick. Works with all operators. |
