@@ -14,4 +14,10 @@ const STORY_MANIFEST = [
     tagline: 'Edgar Allan Poe · 1843 · Public Domain',
     meta:    '~15 min · 5 comprehension questions',
   },
+  {
+    id:      'fight',
+    title:   'The Highwayman',
+    tagline: 'A chance encounter on the old road. Fight or fall.',
+    meta:    'Short · Combat demo · Rock-paper-scissors mechanic',
+  },
 ];

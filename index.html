@@ -9,7 +9,7 @@
 <body>
 
 <div id="corner-tl">RSVP//ENGINE</div>
-<div id="corner-br">SPACE/CLICK TO PAUSE</div>
+<div id="corner-br">SPACE/CLICK TO PAUSE · ARROWS / 1-9 TO CHOOSE</div>
 <div id="notification"></div>
 
 <div id="game-container">
@@ -72,6 +72,10 @@
       <label class="s-row">
         <span>Show progress bar</span>
         <input type="checkbox" id="s-show-progress">
+      </label>
+      <label class="s-row">
+        <span>High contrast</span>
+        <input type="checkbox" id="s-high-contrast">
       </label>
 
       <div class="s-section">Text size</div>
@@ -150,7 +154,8 @@
   }
 
   function applyDisplaySettings(s) {
-    document.body.classList.toggle('light-mode', !s.darkMode);
+    document.body.classList.toggle('high-contrast', !!s.highContrast);
+    document.body.classList.toggle('light-mode', !s.darkMode && !s.highContrast);
     document.body.classList.toggle('no-anchor-letter', !s.anchorLetter);
     document.body.classList.toggle('no-progress', !s.showProgress);
     document.body.classList.remove('text-sm', 'text-lg');
@@ -189,7 +194,8 @@
       document.getElementById('s-skip-effects').checked  = s.skipEffects;
       document.getElementById('s-skip-format').checked   = s.skipFormatting;
       document.getElementById('s-hard-mode').checked     = s.hardMode;
-      document.getElementById('s-show-progress').checked = s.showProgress;
+      document.getElementById('s-show-progress').checked  = s.showProgress;
+      document.getElementById('s-high-contrast').checked  = !!s.highContrast;
 
       const textSizeVal = s.textSize || 'medium';
       document.querySelectorAll('input[name="textSize"]').forEach(r => {
@@ -232,6 +238,7 @@
         skipEffects:    document.getElementById('s-skip-effects').checked,
         hardMode:       document.getElementById('s-hard-mode').checked,
         showProgress:   document.getElementById('s-show-progress').checked,
+        highContrast:   document.getElementById('s-high-contrast').checked,
         textSize:       document.querySelector('input[name="textSize"]:checked')?.value || 'medium',
         minWordMs:      Number(document.querySelector('input[name="minWord"]:checked')?.value || 0),
       };
@@ -251,7 +258,7 @@
     });
 
     ['s-light-mode', 's-anchor', 's-lock-speed', 's-no-pauses',
-     's-skip-effects', 's-skip-format', 's-show-progress'].forEach(id => {
+     's-skip-effects', 's-skip-format', 's-show-progress', 's-high-contrast'].forEach(id => {
       document.getElementById(id).addEventListener('change', onSettingChange);
     });
 

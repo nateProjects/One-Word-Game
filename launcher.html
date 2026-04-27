@@ -116,10 +116,11 @@
 <script>
   const STORAGE_KEY = 'rsvp-settings';
 
-  // Apply saved dark/light preference immediately
+  // Apply saved theme preference immediately
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if (saved.darkMode === false) document.body.classList.add('light-mode');
+    if (saved.highContrast) document.body.classList.add('high-contrast');
+    else if (saved.darkMode === false) document.body.classList.add('light-mode');
   } catch {}
 
   const list = document.getElementById('story-list');

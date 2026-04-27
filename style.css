@@ -13,7 +13,9 @@
   --highlight-text: #e8c87a;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html { overscroll-behavior: none; }
 
 body {
   background: var(--bg);
@@ -26,6 +28,7 @@ body {
   justify-content: center;
   overflow: hidden;
   position: relative;
+  overscroll-behavior: none;
 }
 
 /* Scanline overlay */
@@ -555,3 +558,41 @@ body.light-mode::before { opacity: 0; }
   letter-spacing: 0.08em;
   line-height: 1.8;
 }
+
+/* ─── Touch support ──────────────────────── */
+a, button, #word-stage, #rotating-word { touch-action: manipulation; }
+
+@media (max-width: 500px) {
+  #game-container { gap: 20px; }
+  .choice-btn { padding: 16px 18px; min-height: 52px; }
+  #header { font-size: 10px; gap: 8px; }
+  #corner-br { display: none; }
+}
+
+/* ─── High contrast theme ───────────────── */
+body.high-contrast {
+  --bg: #000;
+  --surface: #111;
+  --border: #fff;
+  --text: #fff;
+  --dim: #bbb;
+  --accent: #ff0;
+  --accent2: #0ff;
+  --danger: #f66;
+  --highlight-bg: #221;
+  --highlight-text: #ff0;
+}
+
+body.high-contrast::before { opacity: 0; }
+
+body.high-contrast #word,
+body.high-contrast #word.paused,
+body.high-contrast #word.flashing { animation: none !important; }
+
+body.high-contrast .spell-char { animation: none !important; opacity: 1 !important; }
+
+body.high-contrast #countdown-display { animation: none !important; }
+
+body.high-contrast .choice-btn { border-width: 2px; }
+
+body.high-contrast .s-row:hover { background: rgba(255,255,255,0.06); }

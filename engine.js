@@ -1,13 +1,14 @@
 // RSVP Story Engine
-// Version 1.7.0
+// Version 1.9.0
 
-const ENGINE_VERSION = '1.7.0';
+const ENGINE_VERSION = '1.9.0';
 
 const SETTINGS_DEFAULTS = {
   darkMode:       true,
   anchorLetter:   false,
   showProgress:   true,
   textSize:       'medium',
+  highContrast:   false,
   startingSpeed:  300,
   lockSpeed:      false,
   noPauses:       false,
@@ -214,7 +215,7 @@ class RSVPParser {
 
   wordToHtml(word, settings) {
     let w = this.applyInlineFormatting(word);
-    if (settings && settings.anchor) {
+    if (settings && settings.anchor && !w.includes('{{')) {
       w = this.addAnchor(w);
     }
     return w;
@@ -285,6 +286,9 @@ class RSVPEngine {
     this.rsvpChoiceActive = false;
     this.rsvpChoiceCallback = null;
 
+    // sequence choice keyboard nav
+    this.activeChoiceIndex = 0;
+
     this.wordTimeout = null;
     this.rotationInterval = null;
     this.timerInterval = null;
@@ -311,8 +315,36 @@ class RSVPEngine {
     this.showStartScreen();
   }
 
+  updateActiveChoice() {
+    this.choicesEl.querySelectorAll('.choice-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', i === this.activeChoiceIndex);
+    });
+  }
+
   bindEvents() {
     document.addEventListener('keydown', e => {
+      const btns = this.choicesEl.querySelectorAll('.choice-btn');
+      if (btns.length) {
+        if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') {
+          e.preventDefault();
+          this.activeChoiceIndex = (this.activeChoiceIndex - 1 + btns.length) % btns.length;
+          this.updateActiveChoice();
+        } else if (e.code === 'ArrowDown' || e.code === 'ArrowRight') {
+          e.preventDefault();
+          this.activeChoiceIndex = (this.activeChoiceIndex + 1) % btns.length;
+          this.updateActiveChoice();
+        } else if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          btns[this.activeChoiceIndex]?.click();
+        } else {
+          const num = parseInt(e.key);
+          if (!isNaN(num) && num >= 1 && num <= btns.length) {
+            e.preventDefault();
+            btns[num - 1].click();
+          }
+        }
+        return;
+      }
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         this.handleInteract();
@@ -320,6 +352,10 @@ class RSVPEngine {
     });
 
     this.wordStageEl.addEventListener('click', () => this.handleInteract());
+    this.wordStageEl.addEventListener('touchend', e => {
+      e.preventDefault();
+      this.handleInteract();
+    });
 
     document.getElementById('start-btn').addEventListener('click', () => {
       this.startOverlay.style.display = 'none';
@@ -667,10 +703,15 @@ class RSVPEngine {
 
     if (mode === 'sequence' || choices.length === 1) {
       this.choicesEl.innerHTML = '';
-      choices.forEach(c => {
+      this.activeChoiceIndex = 0;
+      choices.forEach((c, i) => {
         const btn = document.createElement('button');
         btn.className = 'choice-btn';
         btn.innerHTML = c.text;
+        btn.addEventListener('mouseover', () => {
+          this.activeChoiceIndex = i;
+          this.updateActiveChoice();
+        });
         btn.addEventListener('click', () => {
           this.clearTimers();
           this.choicesEl.innerHTML = '';
@@ -679,6 +720,7 @@ class RSVPEngine {
         });
         this.choicesEl.appendChild(btn);
       });
+      this.updateActiveChoice();
     } else {
       let idx = 0;
       this.rotatingEl.style.display = 'flex';
@@ -686,12 +728,14 @@ class RSVPEngine {
 
       const showCurrent = () => {
         this.rotatingWordEl.textContent = choices[idx].text;
-        this.rotatingWordEl.onclick = () => {
+        const selectCurrent = () => {
           this.clearTimers();
           this.rotatingEl.style.display = 'none';
           this.timerEl.textContent = '';
           this.loadPassage(choices[idx].dest);
         };
+        this.rotatingWordEl.onclick = selectCurrent;
+        this.rotatingWordEl.ontouchend = e => { e.preventDefault(); selectCurrent(); };
       };
 
       showCurrent();
@@ -720,11 +764,27 @@ class RSVPEngine {
     }
   }
 
+  resolveRhs(raw) {
+    const s = raw.trim();
+    const m = s.match(/^random\((.+)\)$/);
+    if (m) {
+      const args = m[1].split(',').map(a => a.trim());
+      if (args.length === 2 && !isNaN(args[0]) && !isNaN(args[1])) {
+        const lo = Math.min(Number(args[0]), Number(args[1]));
+        const hi = Math.max(Number(args[0]), Number(args[1]));
+        return Math.floor(Math.random() * (hi - lo + 1)) + lo;
+      }
+      const pick = args[Math.floor(Math.random() * args.length)];
+      return isNaN(pick) ? (pick === 'true' ? true : pick === 'false' ? false : pick) : Number(pick);
+    }
+    return s === 'true' ? true : s === 'false' ? false : isNaN(s) ? s : Number(s);
+  }
+
   evalSet(expr) {
     const m = expr.trim().match(/^(\w+)\s*(\+=|-=|\*=|\/=|=)\s*(.+)$/);
     if (!m) return;
     const [, name, op, raw] = m;
-    const val = raw === 'true' ? true : raw === 'false' ? false : isNaN(raw) ? raw : Number(raw);
+    const val = this.resolveRhs(raw);
     switch (op) {
       case '=':  this.vars[name] = val; break;
       case '+=': this.vars[name] = (this.vars[name] ?? 0) + val; break;

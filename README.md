@@ -187,8 +187,6 @@ A settings page is planned for a future release. For now, the `hardMode` flag is
 
 ## Variables and Scoring
 
-The following markup constructs are parsed by the engine but not yet evaluated. They are safe to include in story files now — they will be silently skipped until v1.2.0 ships.
-
 ### Set a variable
 
 ```
@@ -196,6 +194,17 @@ The following markup constructs are parsed by the engine but not yet evaluated. 
 {set: has_key = true}
 {set: health -= 10}
 ```
+
+### Random values
+
+```
+{set: enemy = random(1, 3)}
+{set: damage = random(1, 6)}
+{set: move = random(sword, shield, dodge)}
+{set: hp -= random(1, 3)}
+```
+
+`random(a, b)` with two numbers picks a random integer between `a` and `b` inclusive. Three or more arguments picks one at random. Works with any operator — `+=`, `-=`, etc.
 
 ### Conditional passage segment
 
@@ -314,10 +323,10 @@ ___
 | Conditional choices `[text]<<dest>>{if: flag}` | ✅ Complete |
 | Text size setting (S / M / L) | ✅ Complete |
 | Flash effect `??word??` | ✅ Complete |
-| Touch / mobile support | 🔲 Planned |
-| Arrow-key choice navigation | 🔲 Planned |
+| Touch / mobile support | ✅ Complete |
+| Arrow-key choice navigation | ✅ Complete |
 | Save / load progress | 🔲 Planned |
-| Multiple themes (light, dark, accessibility) | 🔲 Planned |
+| Multiple themes (light, dark, high contrast) | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -326,7 +335,9 @@ ___
 
 | Version | Changes |
 |---------|---------|
-| v1.7.0 | Text size setting (S/M/L) in settings panel. Flash inline effect `??word??` — rapid double-blink for emphasis; respects `skipEffects` and hard mode. |
+| v1.9.0 | Touch / mobile support: `touchend` handlers on word stage and rotating choice, `touch-action: manipulation` removes 300ms tap delay, `overscroll-behavior: none` prevents iOS bounce, `-webkit-tap-highlight-color` suppressed, responsive layout for small screens. High contrast theme: black/white/yellow palette, no scanlines, all animations suppressed; toggle in settings panel; applied on launcher too. |
+| v1.8.0 | Arrow-key choice navigation: ↑↓ moves highlight between sequence choices, Enter/Space confirms, number keys 1–9 select directly. Mouse hover syncs with keyboard index. Corner hint updated. |
+| v1.7.0 | Text size setting (S/M/L) in settings panel. Flash inline effect `??word??` — rapid double-blink for emphasis; respects `skipEffects` and hard mode. `random()` in `{set}` expressions: `random(1,3)` for integer range, `random(a,b,c)` for explicit pick. Works with all operators. |
 | v1.6.0 | Story launcher (`launcher.html`): select stories from a card-based menu. `stories.js` manifest defines available stories. `index.html` now loads story dynamically via `?story=<id>` query param and redirects to launcher if none is given. Back-link in game header. |
 | v1.5.0 | Settings panel (⚙ in header): light/dark mode, starting speed, lock speed, no pauses, skip effects, skip formatting, anchor letter, hard mode, progress bar toggle, minimum word display time. All settings persisted to localStorage. Individual settings refactored out of the hardMode flag. |
 | v1.4.0 | Variables and scoring: `{set}`, `{if}...{/if}`, `{{var}}` interpolation, conditional choices. Nested `{if}` supported. `{if}` segments are pre-parsed and injected into the live segment stream at runtime. |
