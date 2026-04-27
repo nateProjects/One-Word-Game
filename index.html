@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSVP Story Engine</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="corner-tl">RSVP//ENGINE</div>
+<div id="corner-br">SPACE/CLICK TO PAUSE</div>
+<div id="notification"></div>
+
+<div id="game-container">
+  <div id="header">
+    <div id="header-left">
+      <a id="back-link" href="launcher.html">← STORIES</a>
+      <span id="passage-name">—</span>
+    </div>
+    <div id="header-right">
+      <span id="speed-indicator">— WPM</span>
+      <button id="settings-btn" title="Settings">⚙</button>
+    </div>
+  </div>
+
+  <div id="progress-bar"><div id="progress-fill"></div></div>
+
+  <div id="start-overlay" style="display:none">
+    <div id="game-title"></div>
+    <div id="start-tagline" style="font-size:13px; color:var(--dim); font-family:'Space Mono',monospace; letter-spacing:0.1em;"></div>
+    <button id="start-btn">BEGIN ▶</button>
+  </div>
+
+  <div id="countdown-display"></div>
+
+  <div id="word-stage">
+    <div id="word"></div>
+    <div id="pause-hint">PAUSED — CLICK OR SPACE TO CONTINUE</div>
+  </div>
+
+  <div id="timer"></div>
+
+  <div id="choices"></div>
+
+  <div id="rotating-choice">
+    <div id="rotating-hint">CLICK CHOICE OR WAIT</div>
+    <div id="rotating-word"></div>
+  </div>
+
+  <div id="instructions"></div>
+</div>
+
+<!-- Settings overlay -->
+<div id="settings-overlay">
+  <div id="settings-panel">
+    <div id="settings-panel-header">
+      <span>Settings</span>
+      <button id="settings-close">✕</button>
+    </div>
+    <div id="settings-panel-body">
+
+      <div class="s-section">Display</div>
+      <label class="s-row">
+        <span>Light mode</span>
+        <input type="checkbox" id="s-light-mode">
+      </label>
+      <label class="s-row">
+        <span>Anchor letter highlight</span>
+        <input type="checkbox" id="s-anchor">
+      </label>
+      <label class="s-row">
+        <span>Show progress bar</span>
+        <input type="checkbox" id="s-show-progress">
+      </label>
+
+      <div class="s-section">Text size</div>
+      <div class="s-speed">
+        <label class="s-speed-opt"><input type="radio" name="textSize" value="small"><span>S</span></label>
+        <label class="s-speed-opt"><input type="radio" name="textSize" value="medium"><span>M</span></label>
+        <label class="s-speed-opt"><input type="radio" name="textSize" value="large"><span>L</span></label>
+      </div>
+
+      <div class="s-section">Reading speed (WPM)</div>
+      <div class="s-speed">
+        <label class="s-speed-opt"><input type="radio" name="speed" value="300"><span>300</span></label>
+        <label class="s-speed-opt"><input type="radio" name="speed" value="400"><span>400</span></label>
+        <label class="s-speed-opt"><input type="radio" name="speed" value="500"><span>500</span></label>
+        <label class="s-speed-opt"><input type="radio" name="speed" value="600"><span>600</span></label>
+        <label class="s-speed-opt"><input type="radio" name="speed" value="700"><span>700</span></label>
+        <label class="s-speed-opt"><input type="radio" name="speed" value="800"><span>800</span></label>
+        <label class="s-speed-opt"><input type="radio" name="speed" value="900"><span>900</span></label>
+      </div>
+      <label class="s-row" id="s-row-lock-speed">
+        <span>Lock at this speed</span>
+        <input type="checkbox" id="s-lock-speed">
+      </label>
+
+      <div class="s-section">Reading</div>
+      <label class="s-row" id="s-row-no-pauses">
+        <span>No passage pauses</span>
+        <input type="checkbox" id="s-no-pauses">
+      </label>
+      <label class="s-row" id="s-row-skip-effects">
+        <span>Skip text effects</span>
+        <input type="checkbox" id="s-skip-effects">
+      </label>
+      <label class="s-row" id="s-row-skip-format">
+        <span>Skip formatting</span>
+        <input type="checkbox" id="s-skip-format">
+      </label>
+      <div class="s-section">Minimum word display time</div>
+      <div class="s-speed">
+        <label class="s-speed-opt"><input type="radio" name="minWord" value="0"><span>Off</span></label>
+        <label class="s-speed-opt"><input type="radio" name="minWord" value="80"><span>80ms</span></label>
+        <label class="s-speed-opt"><input type="radio" name="minWord" value="100"><span>100ms</span></label>
+        <label class="s-speed-opt"><input type="radio" name="minWord" value="120"><span>120ms</span></label>
+      </div>
+
+      <div class="s-hardmode">
+        <label class="s-row">
+          <span>Hard mode</span>
+          <input type="checkbox" id="s-hard-mode">
+        </label>
+        <div class="s-hardmode-desc">
+          900 WPM · no pauses · no effects · no formatting<br>
+          choice loop ×2 · 6s choice label timer
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+  const STORAGE_KEY = 'rsvp-settings';
+
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return { ...SETTINGS_DEFAULTS, ...saved };
+    } catch {
+      return { ...SETTINGS_DEFAULTS };
+    }
+  }
+
+  function saveSettings(s) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  }
+
+  function applyDisplaySettings(s) {
+    document.body.classList.toggle('light-mode', !s.darkMode);
+    document.body.classList.toggle('no-anchor-letter', !s.anchorLetter);
+    document.body.classList.toggle('no-progress', !s.showProgress);
+    document.body.classList.remove('text-sm', 'text-lg');
+    if (s.textSize === 'small') document.body.classList.add('text-sm');
+    else if (s.textSize === 'large') document.body.classList.add('text-lg');
+  }
+
+  // Apply display settings immediately to avoid theme flash
+  applyDisplaySettings(loadSettings());
+
+  function initEngine() {
+    const settings = loadSettings();
+    const engine = new RSVPEngine(GAME_TEXT, settings);
+    applyDisplaySettings(settings);
+
+    // ── Settings panel ────────────────────────────
+
+    const overlay  = document.getElementById('settings-overlay');
+    const openBtn  = document.getElementById('settings-btn');
+    const closeBtn = document.getElementById('settings-close');
+
+    openBtn.addEventListener('click', () => {
+      syncPanelToSettings(engine.settings);
+      overlay.classList.add('open');
+    });
+    closeBtn.addEventListener('click', () => overlay.classList.remove('open'));
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
+
+    const hardModeRows = ['s-row-lock-speed', 's-row-no-pauses', 's-row-skip-effects', 's-row-skip-format'];
+
+    function syncPanelToSettings(s) {
+      document.getElementById('s-light-mode').checked    = !s.darkMode;
+      document.getElementById('s-anchor').checked        = s.anchorLetter;
+      document.getElementById('s-lock-speed').checked    = s.lockSpeed;
+      document.getElementById('s-no-pauses').checked     = s.noPauses;
+      document.getElementById('s-skip-effects').checked  = s.skipEffects;
+      document.getElementById('s-skip-format').checked   = s.skipFormatting;
+      document.getElementById('s-hard-mode').checked     = s.hardMode;
+      document.getElementById('s-show-progress').checked = s.showProgress;
+
+      const textSizeVal = s.textSize || 'medium';
+      document.querySelectorAll('input[name="textSize"]').forEach(r => {
+        r.checked = r.value === textSizeVal;
+      });
+
+      const minWordVal = String(s.minWordMs || 0);
+      document.querySelectorAll('input[name="minWord"]').forEach(r => {
+        r.checked = r.value === minWordVal;
+      });
+
+      const speedVal = String(s.startingSpeed);
+      document.querySelectorAll('input[name="speed"]').forEach(r => {
+        r.checked = r.value === speedVal;
+      });
+
+      updateHardModeUI(s.hardMode);
+    }
+
+    function updateHardModeUI(isHard) {
+      hardModeRows.forEach(id => {
+        document.getElementById(id).classList.toggle('disabled', isHard);
+      });
+      document.querySelectorAll('.s-speed-opt').forEach(el => {
+        el.style.opacity = isHard ? '0.35' : '';
+        el.style.pointerEvents = isHard ? 'none' : '';
+      });
+      document.getElementById('s-row-lock-speed').style.opacity = isHard ? '0.35' : '';
+    }
+
+    function readPanelSettings() {
+      const speedEl = document.querySelector('input[name="speed"]:checked');
+      return {
+        darkMode:       !document.getElementById('s-light-mode').checked,
+        anchorLetter:   document.getElementById('s-anchor').checked,
+        startingSpeed:  speedEl ? Number(speedEl.value) : engine.settings.startingSpeed,
+        lockSpeed:      document.getElementById('s-lock-speed').checked,
+        noPauses:       document.getElementById('s-no-pauses').checked,
+        skipFormatting: document.getElementById('s-skip-format').checked,
+        skipEffects:    document.getElementById('s-skip-effects').checked,
+        hardMode:       document.getElementById('s-hard-mode').checked,
+        showProgress:   document.getElementById('s-show-progress').checked,
+        textSize:       document.querySelector('input[name="textSize"]:checked')?.value || 'medium',
+        minWordMs:      Number(document.querySelector('input[name="minWord"]:checked')?.value || 0),
+      };
+    }
+
+    function onSettingChange() {
+      const s = readPanelSettings();
+      engine.applySettings(s);
+      applyDisplaySettings(s);
+      updateHardModeUI(s.hardMode);
+      saveSettings(s);
+    }
+
+    document.getElementById('s-hard-mode').addEventListener('change', function() {
+      updateHardModeUI(this.checked);
+      onSettingChange();
+    });
+
+    ['s-light-mode', 's-anchor', 's-lock-speed', 's-no-pauses',
+     's-skip-effects', 's-skip-format', 's-show-progress'].forEach(id => {
+      document.getElementById(id).addEventListener('change', onSettingChange);
+    });
+
+    document.querySelectorAll('input[name="speed"]').forEach(r => {
+      r.addEventListener('change', onSettingChange);
+    });
+
+    document.querySelectorAll('input[name="minWord"]').forEach(r => {
+      r.addEventListener('change', onSettingChange);
+    });
+
+    document.querySelectorAll('input[name="textSize"]').forEach(r => {
+      r.addEventListener('change', onSettingChange);
+    });
+  }
+
+  // ── Dynamic story loading ─────────────────────
+  const storyId = new URLSearchParams(window.location.search).get('story');
+  if (!storyId) {
+    window.location.replace('launcher.html');
+  } else {
+    const s = document.createElement('script');
+    s.src = `story-${storyId}.js`;
+    s.onerror = () => window.location.replace('launcher.html');
+    s.onload = initEngine;
+    document.head.appendChild(s);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,787 @@
+// RSVP Story Engine
+// Version 1.7.0
+
+const ENGINE_VERSION = '1.7.0';
+
+const SETTINGS_DEFAULTS = {
+  darkMode:       true,
+  anchorLetter:   false,
+  showProgress:   true,
+  textSize:       'medium',
+  startingSpeed:  300,
+  lockSpeed:      false,
+  noPauses:       false,
+  skipEffects:    false,
+  skipFormatting: false,
+  minWordMs:      0,
+  hardMode:       false,
+};
+
+// ─────────────────────────────────────────────
+//  PARSER
+// ─────────────────────────────────────────────
+class RSVPParser {
+  parse(text) {
+    const lines = text.split('\n');
+    const passages = {};
+    let gameTitle = '';
+    let currentName = null;
+    let currentLines = [];
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+
+      // Game title
+      if (!gameTitle && /^#\s+(.+)$/.test(trimmed) && !/^##/.test(trimmed)) {
+        gameTitle = trimmed.replace(/^#\s+/, '');
+        continue;
+      }
+
+      // Passage header ###name###
+      const passageMatch = trimmed.match(/^###(.+?)###$/);
+      if (passageMatch) {
+        if (currentName !== null) {
+          passages[currentName] = this.parsePassage(currentLines);
+        }
+        currentName = passageMatch[1].trim();
+        currentLines = [];
+        continue;
+      }
+
+      if (currentName !== null) {
+        currentLines.push(line);
+      }
+    }
+
+    if (currentName !== null) {
+      passages[currentName] = this.parsePassage(currentLines);
+    }
+
+    return { title: gameTitle, passages };
+  }
+
+  parsePassage(lines) {
+    const passage = {
+      settings: { speed: 300, anchor: false },
+      segments: []
+    };
+
+    let i = 0;
+    const joined = lines.join('\n');
+
+    // Extract settings block at top
+    const settingsMatch = joined.match(/^\s*\{([^}]+)\}/);
+    if (settingsMatch) {
+      this.applySettings(passage.settings, settingsMatch[1]);
+    }
+
+    // Work through lines
+    while (i < lines.length) {
+      const line = lines[i].trim();
+
+      // Skip settings block (but not {choices...} or {set...})
+      if (line.match(/^\{[^}]+\}$/) && !line.startsWith('{choices') && !line.startsWith('{set') && !line.startsWith('{if') && !line.startsWith('{/if')) {
+        i++; continue;
+      }
+
+      // Comments %%...%%
+      if (line.match(/^%%.*%%$/)) { i++; continue; }
+
+      // Pause point ___
+      if (line === '___') {
+        passage.segments.push({ type: 'pause' });
+        i++; continue;
+      }
+
+      // Countdown ##countdown:321##
+      const cdMatch = line.match(/^##countdown:(\d+)##$/);
+      if (cdMatch) {
+        passage.segments.push({ type: 'countdown', sequence: cdMatch[1].split('') });
+        i++; continue;
+      }
+
+      // Jump <<destination>>
+      const jumpMatch = line.match(/^<<(.+?)>>$/);
+      if (jumpMatch) {
+        passage.segments.push({ type: 'jump', dest: jumpMatch[1] });
+        i++; continue;
+      }
+
+      // Variable set — {set: varname op value}  [v1.2]
+      if (line.match(/^\{set:/)) {
+        const setMatch = line.match(/^\{set:\s*(.+?)\s*\}$/);
+        if (setMatch) {
+          passage.segments.push({ type: 'set', expr: setMatch[1] });
+        }
+        i++; continue;
+      }
+
+      // Conditional block — {if: condition} ... {/if}
+      if (line.match(/^\{if:/)) {
+        const condMatch = line.match(/^\{if:\s*(.+?)\s*\}$/);
+        const condition = condMatch ? condMatch[1] : null;
+        const blockLines = [];
+        let depth = 1;
+        i++;
+        while (i < lines.length && depth > 0) {
+          const tl = lines[i].trim();
+          if (tl.match(/^\{if:/)) depth++;
+          if (tl.match(/^\{\/if\}/)) { depth--; if (depth === 0) break; }
+          blockLines.push(lines[i]);
+          i++;
+        }
+        const blockPassage = this.parsePassage(blockLines);
+        passage.segments.push({ type: 'if', condition, segments: blockPassage.segments });
+        i++; continue;
+      }
+
+      // Choices block
+      if (line.match(/^\{choices/)) {
+        const choicesBlock = [];
+        const timerMatch = lines.slice(Math.max(0, i - 3), i).join('\n').match(/@@(\d+)@@/);
+        const timer = timerMatch ? parseInt(timerMatch[1]) : 0;
+        const modeMatch = line.match(/\{choices:\s*(sequence|rotation|rsvp)\}/);
+        const mode = modeMatch ? modeMatch[1] : 'sequence';
+
+        i++;
+        while (i < lines.length && !lines[i].trim().match(/^\{\/choices\}/)) {
+          const cm = lines[i].trim().match(/^\[(.+?)\]<<(.+?)>>(?:\{if:\s*(.+?)\s*\})?$/);
+          if (cm) choicesBlock.push({ text: cm[1], dest: cm[2], condition: cm[3] || null });
+          i++;
+        }
+        passage.segments.push({ type: 'choices', choices: choicesBlock, timer, mode });
+        i++; continue;
+      }
+
+      // Timer line @@n@@ (standalone — skip, consumed by choices block look-back)
+      if (line.match(/^@@\d+@@$/)) { i++; continue; }
+
+      // Text line — tokenise into words
+      if (line !== '') {
+        const words = this.tokeniseLine(line, passage.settings);
+        if (words.length) {
+          passage.segments.push({ type: 'words', words });
+        }
+      }
+
+      i++;
+    }
+
+    return passage;
+  }
+
+  applySettings(settings, str) {
+    const speedMatch = str.match(/speed\s*:\s*(\d+)/);
+    if (speedMatch) settings.speed = parseInt(speedMatch[1]);
+    if (str.includes('anchor: yes') || str.includes('anchor:yes')) settings.anchor = true;
+  }
+
+  tokeniseLine(line, settings) {
+    const tokens = [];
+    const words = line.split(/\s+/).filter(Boolean);
+
+    for (let i = 0; i < words.length; i++) {
+      let word = words[i];
+      const wpmBoost  = this.getSpeedBoost(word);
+      const cleanWord = this.stripSpeedMarkers(word);
+      const spelled   = /^!!.+!!$/.test(cleanWord);
+      const flash     = !spelled && /^\?\?.+\?\?$/.test(cleanWord);
+      const inner     = (spelled || flash) ? cleanWord.slice(2, -2) : cleanWord;
+      const html      = this.wordToHtml(inner, settings);
+
+      tokens.push({
+        html,
+        spelled,
+        flash,
+        rawText: inner.replace(/[*_~=+!^]/g, '').replace(/[<>]/g, ''),
+        wpmBoost,
+        baseSpeed: settings.speed
+      });
+    }
+
+    return tokens;
+  }
+
+  getSpeedBoost(word) {
+    const m = word.match(/(\^{2,})/);
+    if (!m) return 0;
+    return Math.floor(m[1].length / 2) * 50;
+  }
+
+  stripSpeedMarkers(word) {
+    return word.replace(/\^{2,}(.+?)\^{2,}/, '$1').replace(/^\^+|\^+$/g, '');
+  }
+
+  wordToHtml(word, settings) {
+    let w = this.applyInlineFormatting(word);
+    if (settings && settings.anchor) {
+      w = this.addAnchor(w);
+    }
+    return w;
+  }
+
+  applyInlineFormatting(text) {
+    let t = text;
+    t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    t = t.replace(/~~(.+?)~~/g, '<s>$1</s>');
+    t = t.replace(/==(.+?)==/g, '<mark>$1</mark>');
+    t = t.replace(/\+\+(.+?)\+\+/g, '<u>$1</u>');
+    t = t.replace(/!!(.+?)!!/g, '$1');
+    t = t.replace(/\^{2,}(.+?)\^{2,}/g, '$1');
+    t = t.replace(/\?\?(.+?)\?\?/g, '$1');
+    t = t.replace(/\*\*|\*|~~|==|\+\+|!!|\^{2,}|\?\?/g, '');
+    return t;
+  }
+
+  addAnchor(html) {
+    const plainText = html.replace(/<[^>]+>/g, '');
+    if (!plainText.trim()) return html;
+    const mid = Math.floor(plainText.length / 2);
+    let charIndex = 0;
+    let result = '';
+    let inTag = false;
+    for (let i = 0; i < html.length; i++) {
+      if (html[i] === '<') { inTag = true; result += html[i]; continue; }
+      if (html[i] === '>') { inTag = false; result += html[i]; continue; }
+      if (inTag) { result += html[i]; continue; }
+      if (charIndex === mid) {
+        result += `<span class="anchor-letter">${html[i]}</span>`;
+      } else {
+        result += html[i];
+      }
+      charIndex++;
+    }
+    return result;
+  }
+}
+
+// ─────────────────────────────────────────────
+//  ENGINE
+// ─────────────────────────────────────────────
+class RSVPEngine {
+  constructor(gameText, settings = {}) {
+    this.settings = { ...SETTINGS_DEFAULTS, ...settings };
+    this.parser = new RSVPParser();
+    const parsed = this.parser.parse(gameText);
+    this.title = parsed.title;
+    this.passages = parsed.passages;
+    this.firstPassage = Object.keys(this.passages)[0] || null;
+
+    this.currentPassage = null;
+    this.segIndex = 0;
+    this.wordIndex = 0;
+    this.paused = true;
+    this.atStart = true;
+    this.currentSpeed = 300;
+
+    // v1.2: variable store (recognised by parser but not yet evaluated by engine)
+    this.vars = {};
+
+    // live mutable copy of the current passage's segments (allows {if} injection)
+    this.currentSegments = [];
+
+    // rsvp choice mode state
+    this.rsvpChoiceActive = false;
+    this.rsvpChoiceCallback = null;
+
+    this.wordTimeout = null;
+    this.rotationInterval = null;
+    this.timerInterval = null;
+
+    // DOM refs
+    this.wordEl = document.getElementById('word');
+    this.wordStageEl = document.getElementById('word-stage');
+    this.timerEl = document.getElementById('timer');
+    this.choicesEl = document.getElementById('choices');
+    this.rotatingEl = document.getElementById('rotating-choice');
+    this.rotatingWordEl = document.getElementById('rotating-word');
+    this.instructionsEl = document.getElementById('instructions');
+    this.passageNameEl = document.getElementById('passage-name');
+    this.speedEl = document.getElementById('speed-indicator');
+    this.progressFill = document.getElementById('progress-fill');
+    this.pauseHint = document.getElementById('pause-hint');
+    this.countdownEl = document.getElementById('countdown-display');
+    this.startOverlay = document.getElementById('start-overlay');
+
+    const cornerEl = document.getElementById('corner-tl');
+    if (cornerEl) cornerEl.textContent = `RSVP//ENGINE v${ENGINE_VERSION}`;
+
+    this.bindEvents();
+    this.showStartScreen();
+  }
+
+  bindEvents() {
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        this.handleInteract();
+      }
+    });
+
+    this.wordStageEl.addEventListener('click', () => this.handleInteract());
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      this.startOverlay.style.display = 'none';
+      this.loadPassage(this.firstPassage);
+    });
+  }
+
+  showStartScreen() {
+    document.getElementById('game-title').textContent = this.title || 'UNTITLED';
+    this.startOverlay.style.display = 'flex';
+    this.wordStageEl.style.display = 'none';
+  }
+
+  handleInteract() {
+    if (this.atStart) return;
+    if (this.rsvpChoiceActive && this.rsvpChoiceCallback) {
+      this.rsvpChoiceCallback();
+      return;
+    }
+    if (this.paused) {
+      this.resume();
+    } else {
+      this.pause();
+    }
+  }
+
+  pause() {
+    this.paused = true;
+    this.wordEl.classList.add('paused');
+    this.pauseHint.classList.add('visible');
+  }
+
+  resume() {
+    this.paused = false;
+    this.wordEl.classList.remove('paused');
+    this.pauseHint.classList.remove('visible');
+    this.processNext();
+  }
+
+  clearTimers() {
+    clearTimeout(this.wordTimeout);
+    clearInterval(this.rotationInterval);
+    clearInterval(this.timerInterval);
+    this.wordTimeout = null;
+    this.rotationInterval = null;
+    this.timerInterval = null;
+  }
+
+  loadPassage(name) {
+    const passage = this.passages[name];
+    if (!passage) {
+      this.wordEl.innerHTML = `<span style="color:var(--danger)">PASSAGE NOT FOUND: ${name}</span>`;
+      return;
+    }
+
+    this.clearTimers();
+    this.rsvpChoiceActive = false;
+    this.rsvpChoiceCallback = null;
+    this.atStart = false;
+    this.paused = false;
+    this.pauseHint.classList.remove('visible');
+    this.wordEl.classList.remove('paused', 'rsvp-choice');
+    this.wordStageEl.style.display = 'flex';
+
+    this.currentPassage = passage;
+    this.currentPassageName = name;
+    this.segIndex = 0;
+    this.wordIndex = 0;
+    const baseSpeed = this.settings.hardMode ? 900 : this.settings.startingSpeed;
+    this.currentSpeed = (this.settings.hardMode || this.settings.lockSpeed)
+      ? baseSpeed
+      : (passage.settings.speed || baseSpeed);
+    this.currentSegments = structuredClone(passage.segments);
+
+    this.choicesEl.innerHTML = '';
+    this.rotatingEl.style.display = 'none';
+    this.timerEl.textContent = '';
+    this.instructionsEl.innerHTML = '';
+    this.countdownEl.style.display = 'none';
+
+    this.passageNameEl.textContent = name;
+    this.updateSpeedDisplay();
+
+    this.processNext();
+  }
+
+  updateSpeedDisplay() {
+    this.speedEl.textContent = `${this.currentSpeed} WPM`;
+  }
+
+  updateProgress() {
+    if (!this.currentPassage) return;
+    const total = this.currentSegments.length;
+    const pct = total ? Math.round((this.segIndex / total) * 100) : 0;
+    this.progressFill.style.width = pct + '%';
+  }
+
+  processNext() {
+    if (this.paused) return;
+    if (!this.currentPassage) return;
+
+    if (this.segIndex < this.currentSegments.length) {
+      const seg = this.currentSegments[this.segIndex];
+
+      if (seg.type === 'words') {
+        if (this.wordIndex < seg.words.length) {
+          this.showWord(seg.words[this.wordIndex]);
+          this.wordIndex++;
+          return;
+        } else {
+          this.segIndex++;
+          this.wordIndex = 0;
+          this.updateProgress();
+          this.processNext();
+          return;
+        }
+      }
+
+      if (seg.type === 'pause') {
+        this.segIndex++;
+        this.updateProgress();
+        if (this.settings.hardMode || this.settings.noPauses) { this.processNext(); return; }
+        this.wordEl.classList.add('paused');
+        this.pauseHint.classList.add('visible');
+        this.paused = true;
+        return;
+      }
+
+      if (seg.type === 'countdown') {
+        this.segIndex++;
+        this.updateProgress();
+        if (this.settings.hardMode || this.settings.skipEffects) { this.processNext(); return; }
+        this.showCountdown(seg.sequence, () => this.processNext());
+        return;
+      }
+
+      if (seg.type === 'jump') {
+        this.loadPassage(seg.dest);
+        return;
+      }
+
+      if (seg.type === 'choices') {
+        this.segIndex++;
+        this.updateProgress();
+        if (seg.mode === 'rsvp') {
+          this.showChoicesRsvp(seg);
+        } else {
+          this.showChoices(seg);
+        }
+        return;
+      }
+
+      if (seg.type === 'set') {
+        this.evalSet(seg.expr);
+        this.segIndex++;
+        this.updateProgress();
+        this.processNext();
+        return;
+      }
+
+      if (seg.type === 'if') {
+        this.segIndex++;
+        this.updateProgress();
+        if (this.evalCondition(seg.condition) && seg.segments.length) {
+          this.currentSegments.splice(this.segIndex, 0, ...seg.segments);
+        }
+        this.processNext();
+        return;
+      }
+
+      this.segIndex++;
+      this.wordIndex = 0;
+      this.updateProgress();
+      this.processNext();
+    }
+  }
+
+  showWord(token) {
+    this.wordEl.classList.remove('flashing');
+
+    if (!(this.settings.hardMode || this.settings.skipEffects) && token.spelled) {
+      this.spellWord(token, () => {
+        const delay = this.wpmToMs(this.currentSpeed);
+        this.wordTimeout = setTimeout(() => this.processNext(), delay);
+      });
+      return;
+    }
+
+    this.wordEl.innerHTML = this.resolveVars(
+      (this.settings.hardMode || this.settings.skipFormatting) ? token.rawText : token.html
+    );
+    const speed = (this.settings.hardMode || this.settings.skipEffects)
+      ? this.currentSpeed
+      : this.currentSpeed + (token.wpmBoost || 0);
+    let delay = this.wpmToMs(speed, token.rawText);
+
+    if (!(this.settings.hardMode || this.settings.skipEffects) && token.flash) {
+      this.wordEl.classList.add('flashing');
+      delay = Math.max(delay, 500);
+    }
+
+    this.wordTimeout = setTimeout(() => this.processNext(), delay);
+  }
+
+  spellWord(token, callback) {
+    const plainText = token.rawText || token.html.replace(/<[^>]+>/g, '');
+    this.wordEl.innerHTML = '';
+    this.wordEl.classList.add('spelling');
+    let i = 0;
+    const interval = setInterval(() => {
+      if (this.paused) { clearInterval(interval); return; }
+      const span = document.createElement('span');
+      span.className = 'spell-char';
+      span.style.animationDelay = (i * 0.08) + 's';
+      span.textContent = plainText[i];
+      this.wordEl.appendChild(span);
+      i++;
+      if (i >= plainText.length) {
+        clearInterval(interval);
+        this.wordEl.classList.remove('spelling');
+        setTimeout(callback, 600);
+      }
+    }, 120);
+  }
+
+  showCountdown(sequence, callback) {
+    this.wordEl.innerHTML = '';
+    this.countdownEl.style.display = 'block';
+    let i = 0;
+    const show = () => {
+      if (i >= sequence.length) {
+        this.countdownEl.style.display = 'none';
+        callback();
+        return;
+      }
+      this.countdownEl.textContent = sequence[i];
+      this.countdownEl.style.animation = 'none';
+      void this.countdownEl.offsetHeight;
+      this.countdownEl.style.animation = 'countFlash 0.4s ease';
+      i++;
+      this.wordTimeout = setTimeout(show, 700);
+    };
+    show();
+  }
+
+  showChoicesRsvp(seg) {
+    const { choices } = seg;
+    if (!choices || !choices.length) { this.processNext(); return; }
+    const choiceSpeed = this.settings.hardMode ? (this.settings.hardModeChoiceSpeed || 450) : this.currentSpeed;
+
+    this.wordEl.innerHTML = '';
+    this.choicesEl.innerHTML = '';
+    this.rotatingEl.style.display = 'none';
+    this.timerEl.textContent = '';
+
+    const maxCycles = this.settings.hardMode ? 2 : 3;
+    let choiceIndex = 0;
+    let wordIndex = 0;
+    let cycleCount = 0;
+    let currentWords = [];
+
+    this.rsvpChoiceActive = true;
+
+    const updateHint = () => {
+      const dots = choices.map((_, i) => i === choiceIndex ? '◆' : '◇').join('  ');
+      this.instructionsEl.innerHTML = `${dots}&nbsp;&nbsp;&nbsp;CLICK OR SPACE TO SELECT`;
+    };
+
+    const exit = (choice) => {
+      this.rsvpChoiceActive = false;
+      this.rsvpChoiceCallback = null;
+      this.clearTimers();
+      this.wordEl.classList.remove('rsvp-choice');
+      this.instructionsEl.innerHTML = '';
+      this.loadPassage(choice.dest);
+    };
+
+    const selectRandom = () => {
+      this.rsvpChoiceActive = false;
+      this.rsvpChoiceCallback = null;
+      this.clearTimers();
+      this.wordEl.classList.remove('rsvp-choice');
+      this.instructionsEl.innerHTML = '';
+
+      const choice = choices[Math.floor(Math.random() * choices.length)];
+      const message = "You didn't pick a choice, so I randomly picked one for you".split(' ');
+      let i = 0;
+      const showMsg = () => {
+        if (i < message.length) {
+          this.wordEl.innerHTML = message[i];
+          const w = message[i];
+          i++;
+          this.wordTimeout = setTimeout(showMsg, this.wpmToMs(choiceSpeed, w));
+        } else {
+          this.wordTimeout = setTimeout(() => this.loadPassage(choice.dest), 1200);
+        }
+      };
+      showMsg();
+    };
+
+    const advance = () => {
+      if (wordIndex === 0) {
+        currentWords = choices[choiceIndex].text.split(/\s+/);
+        this.rsvpChoiceCallback = () => exit(choices[choiceIndex]);
+        updateHint();
+      }
+
+      if (wordIndex < currentWords.length) {
+        this.wordEl.classList.add('rsvp-choice');
+        this.wordEl.innerHTML = currentWords[wordIndex];
+        const w = currentWords[wordIndex];
+        wordIndex++;
+        this.wordTimeout = setTimeout(advance, this.wpmToMs(choiceSpeed, w));
+      } else {
+        // End of this choice — brief gap then advance to next
+        wordIndex = 0;
+        this.wordEl.innerHTML = '';
+        choiceIndex++;
+        if (choiceIndex >= choices.length) {
+          choiceIndex = 0;
+          cycleCount++;
+          if (cycleCount >= maxCycles) {
+            this.wordTimeout = setTimeout(selectRandom, 300);
+            return;
+          }
+        }
+        this.wordTimeout = setTimeout(advance, 450);
+      }
+    };
+
+    advance();
+  }
+
+  showChoices(seg) {
+    const { mode } = seg;
+    const timer = (this.settings.hardMode && mode === 'sequence') ? 6 : (seg.timer || 0);
+    const choices = (seg.choices || []).filter(c => !c.condition || this.evalCondition(c.condition));
+    if (!choices.length) {
+      this.processNext();
+      return;
+    }
+
+    this.wordEl.innerHTML = '';
+    this.instructionsEl.innerHTML = '';
+
+    if (mode === 'sequence' || choices.length === 1) {
+      this.choicesEl.innerHTML = '';
+      choices.forEach(c => {
+        const btn = document.createElement('button');
+        btn.className = 'choice-btn';
+        btn.innerHTML = c.text;
+        btn.addEventListener('click', () => {
+          this.clearTimers();
+          this.choicesEl.innerHTML = '';
+          this.timerEl.textContent = '';
+          this.loadPassage(c.dest);
+        });
+        this.choicesEl.appendChild(btn);
+      });
+    } else {
+      let idx = 0;
+      this.rotatingEl.style.display = 'flex';
+      this.choicesEl.innerHTML = '';
+
+      const showCurrent = () => {
+        this.rotatingWordEl.textContent = choices[idx].text;
+        this.rotatingWordEl.onclick = () => {
+          this.clearTimers();
+          this.rotatingEl.style.display = 'none';
+          this.timerEl.textContent = '';
+          this.loadPassage(choices[idx].dest);
+        };
+      };
+
+      showCurrent();
+      this.rotationInterval = setInterval(() => {
+        idx = (idx + 1) % choices.length;
+        showCurrent();
+      }, 1600);
+    }
+
+    if (timer > 0) {
+      let remaining = timer;
+      this.timerEl.textContent = `${remaining}s`;
+      this.timerInterval = setInterval(() => {
+        remaining--;
+        this.timerEl.textContent = `${remaining}s`;
+        if (remaining <= 3) this.timerEl.classList.add('urgent');
+        if (remaining <= 0) {
+          this.clearTimers();
+          this.timerEl.textContent = '';
+          this.timerEl.classList.remove('urgent');
+          this.choicesEl.innerHTML = '';
+          this.rotatingEl.style.display = 'none';
+          this.loadPassage(choices[0].dest);
+        }
+      }, 1000);
+    }
+  }
+
+  evalSet(expr) {
+    const m = expr.trim().match(/^(\w+)\s*(\+=|-=|\*=|\/=|=)\s*(.+)$/);
+    if (!m) return;
+    const [, name, op, raw] = m;
+    const val = raw === 'true' ? true : raw === 'false' ? false : isNaN(raw) ? raw : Number(raw);
+    switch (op) {
+      case '=':  this.vars[name] = val; break;
+      case '+=': this.vars[name] = (this.vars[name] ?? 0) + val; break;
+      case '-=': this.vars[name] = (this.vars[name] ?? 0) - val; break;
+      case '*=': this.vars[name] = (this.vars[name] ?? 0) * val; break;
+      case '/=': this.vars[name] = (this.vars[name] ?? 0) / val; break;
+    }
+  }
+
+  evalCondition(expr) {
+    if (!expr) return false;
+    const str = expr.trim();
+    const cmp = str.match(/^(\w+)\s*(>=|<=|>|<|==|!=)\s*(.+)$/);
+    if (cmp) {
+      const [, name, op, raw] = cmp;
+      const left = this.vars[name] ?? 0;
+      const right = isNaN(raw) ? (raw === 'true' ? true : raw === 'false' ? false : raw) : Number(raw);
+      switch (op) {
+        case '>=': return left >= right;
+        case '<=': return left <= right;
+        case '>':  return left >  right;
+        case '<':  return left <  right;
+        case '==': return left == right;
+        case '!=': return left != right;
+      }
+    }
+    if (str.startsWith('!')) return !this.vars[str.slice(1).trim()];
+    return !!this.vars[str];
+  }
+
+  resolveVars(text) {
+    return text.replace(/\{\{(\w+)\}\}/g, (_, name) => this.vars[name] ?? '');
+  }
+
+  applySettings(patch) {
+    this.settings = { ...this.settings, ...patch };
+    if (this.currentPassage) {
+      const baseSpeed = this.settings.hardMode ? 900 : this.settings.startingSpeed;
+      this.currentSpeed = (this.settings.hardMode || this.settings.lockSpeed)
+        ? baseSpeed
+        : (this.currentPassage.settings.speed || baseSpeed);
+      this.updateSpeedDisplay();
+    }
+  }
+
+  wpmToMs(wpm, text) {
+    const base = Math.round(60000 / wpm);
+    const len = text ? text.length : 5;
+    const lengthBonus = Math.max(0, (len - 5) * 8);
+    const raw = base + lengthBonus;
+    return this.settings.minWordMs ? Math.max(this.settings.minWordMs, raw) : raw;
+  }
+
+  notify(msg, ms = 2000) {
+    const n = document.getElementById('notification');
+    n.textContent = msg;
+    n.classList.add('show');
+    setTimeout(() => n.classList.remove('show'), ms);
+  }
+}

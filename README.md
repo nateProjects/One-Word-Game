@@ -5,7 +5,7 @@ RSVP Based Rapid Reading Game
 
 RSVP (Rapid Serial Visual Presentation) is a reading technique where words are shown individually in rapid succession, keeping the eye fixed in one place. This engine turns that into a game mechanic — stories unfold word by word, with branching choices, timed decisions, and expressive text effects built into a simple markup language.
 
-Everything runs in a single HTML file with no dependencies, no build step, and no server required.
+Everything runs in the browser with no dependencies, no build step, and no server required.
 
 ---
 
@@ -19,12 +19,36 @@ Stories are written in plain text using a lightweight markup language described 
 
 ## Quick Start
 
-1. Download `test-game.html`
-2. Open it in any modern browser
-3. Edit the `GAME_TEXT` constant at the top of the `<script>` block with your story
+1. Download or clone the repository
+2. Open `index.html` in any modern browser
+3. To use your own story, edit `story-forest.js` (or create a new story file and update the `<script>` tag in `index.html`)
 4. Save and refresh
 
 No installation, no dependencies.
+
+---
+
+## File Structure
+
+```
+launcher.html       — Story selection screen (start here)
+index.html          — Game shell — loaded by launcher with ?story=<id>
+style.css           — All visual styling
+engine.js           — RSVPParser and RSVPEngine classes (versioned)
+stories.js          — Story manifest (list of available stories)
+story-forest.js     — Example story: The Forest Path
+story-telltale.js   — Example story: The Tell-Tale Heart (with comprehension questions)
+test-game.html      — Legacy single-file version (v1.0, kept for reference)
+```
+
+Open `launcher.html` to pick a story. To add a new story, create `story-<id>.js` and add an entry to `stories.js`.
+
+`index.html` can also be opened directly with a query parameter:
+
+```
+index.html?story=forest
+index.html?story=telltale
+```
 
 ---
 
@@ -35,7 +59,7 @@ No installation, no dependencies.
 | Markup | Purpose |
 |--------|---------|
 | `# Title` | Game title (shown on start screen) |
-| `###name###` | Passage definition — starts a new passage |
+| `###name###` | Passage definition — starts a new named passage |
 | `{speed: 300}` | Passage settings block (place at top of passage) |
 | `___` | Pause point — waits for click/spacebar to continue |
 | `<<destination>>` | Jump to a named passage |
@@ -56,8 +80,9 @@ No installation, no dependencies.
 | Markup | Effect |
 |--------|--------|
 | `!!word!!` | Spell out letter by letter |
-| `^^word^^` | Speed up word by +50 WPM |
-| `^^^^word^^^^` | Speed up word by +100 WPM (two `^^` pairs) |
+| `^^word^^` | Speed up by +50 WPM |
+| `^^^^word^^^^` | Speed up by +100 WPM |
+| `??word??` | Flash — rapid double-blink for emphasis |
 | `##countdown:321##` | Display a countdown sequence |
 
 ### Choices
@@ -70,9 +95,10 @@ No installation, no dependencies.
 {/choices}
 ```
 
-- `@@n@@` — optional timer in seconds; auto-advances to the first choice if it expires
-- `{choices}` — rotation mode by default (cycles one at a time)
-- `{choices: sequence}` — shows all choices as buttons simultaneously
+- `@@n@@` — optional timer in seconds; auto-advances to the first choice on expiry
+- `{choices}` — sequence mode (all choices shown as buttons)
+- `{choices: rotation}` — rotation mode (cycles one choice at a time)
+- `{choices: rsvp}` — RSVP mode (each choice plays word by word; click or space to select; random pick after 3 cycles)
 - `[text]<<dest>>` — individual choice with label and destination passage
 
 ### Passage Settings
@@ -96,6 +122,106 @@ Place a settings block on the first line of a passage:
 | 300 | Easy — comfortable reading speed |
 | 600 | Medium — focused attention required |
 | 900 | Hard — challenging but readable |
+
+---
+
+## Comprehension Questions
+
+Stories can include comprehension checks using the dedicated-passage pattern. The question appears as a choice block; a separate passage handles each outcome before rejoining the main narrative.
+
+```
+###q1-prompt###
+{speed: 320}
+
+What **first** troubled the narrator?
+
+{choices}
+[His pale, filmed eye]<<q1-correct>>
+[His rasping cough]<<q1-wrong>>
+[His mocking laugh]<<q1-wrong>>
+{/choices}
+
+###q1-correct###
+{set: score += 1}
+<<q1-feedback>>
+
+###q1-wrong###
+<<q1-feedback>>
+
+###q1-feedback###
+{speed: 300}
+
+The ==vulture eye== — pale blue, with a film over it.
+
+<<next-chapter>>
+```
+
+The question/answer/feedback flow works in v1.1.0. Score tracking (`{set}`, `{{score}}`, `{if}`) is planned for v1.2.0.
+
+See `story-telltale.js` for a full worked example using *The Tell-Tale Heart* by Edgar Allan Poe (public domain, 1843).
+
+---
+
+## Hard Mode
+
+Hard mode strips the reading experience down to its most demanding form. Enable it in `index.html`:
+
+```javascript
+const engine = new RSVPEngine(GAME_TEXT, { hardMode: true });
+```
+
+| Setting | Normal | Hard mode |
+|---------|--------|-----------|
+| Speed | Per-passage `{speed:}` setting | Fixed 600 WPM, always |
+| Text effects | Bold, italic, highlight, underline, etc. | Plain text only |
+| Spell-out `!!word!!` | Letter-by-letter animation | Shown as regular word |
+| Speed boost `^^word^^` | Adds WPM | Ignored |
+| Countdown `##countdown##` | Plays sequence | Skipped |
+| Pause points `___` | Waits for click/space | Skipped — flows through |
+| RSVP choices | 3 cycles before random pick | 2 cycles before random pick |
+| Sequence choices | Timer from markup (or none) | Always 6 seconds |
+
+A settings page is planned for a future release. For now, the `hardMode` flag is the single control.
+
+---
+
+## Variables and Scoring
+
+The following markup constructs are parsed by the engine but not yet evaluated. They are safe to include in story files now — they will be silently skipped until v1.2.0 ships.
+
+### Set a variable
+
+```
+{set: score += 1}
+{set: has_key = true}
+{set: health -= 10}
+```
+
+### Conditional passage segment
+
+```
+{if: score >= 4}
+==Sharp reader.==
+You followed the narrative closely.
+{/if}
+```
+
+### Display a variable inline
+
+```
+You scored {{score}} out of 5.
+```
+
+### Conditional choice visibility
+
+```
+{choices}
+[Unlock the door]<<inner-room>>{if: has_key}
+[Force it]<<force-attempt>>
+{/choices}
+```
+
+These four constructs together support both **comprehension quizzes** (where score is a built-in variable) and **gamebooks** (where arbitrary flags and stats drive branching).
 
 ---
 
@@ -129,7 +255,7 @@ What do you do?
 ###waterpath###
 {speed: 400}
 
-You follow the sound...
+You follow the sound of running water...
 
 ___
 
@@ -160,8 +286,6 @@ ___
 
 ## Project Status
 
-This is an early working implementation. The core engine is functional and the example story demonstrates most features. The table below tracks what is complete, in progress, or planned.
-
 ### Feature Status
 
 | Feature | Status |
@@ -178,31 +302,38 @@ This is an early working implementation. The core engine is functional and the e
 | Passage branching `<<dest>>` | ✅ Complete |
 | Choices — sequence mode | ✅ Complete |
 | Choices — rotation mode | ✅ Complete |
+| Choices — RSVP mode (word-by-word, click to select) | ✅ Complete |
 | Choice timer with auto-advance | ✅ Complete |
 | Anchor letter highlighting | ✅ Complete |
 | Progress bar | ✅ Complete |
 | Start screen with title | ✅ Complete |
+| Comprehension question pattern | ✅ Complete |
+| Variables and scoring `{set}` | ✅ Complete |
+| Conditional text `{if}` | ✅ Complete |
+| Variable display `{{var}}` | ✅ Complete |
+| Conditional choices `[text]<<dest>>{if: flag}` | ✅ Complete |
+| Text size setting (S / M / L) | ✅ Complete |
+| Flash effect `??word??` | ✅ Complete |
 | Touch / mobile support | 🔲 Planned |
-| Arrow-key aligned choices (↑↓←→) | 🔲 Planned |
-| Increasing / decreasing text size | 🔲 Planned |
-| Flashing text effect | 🔲 Planned |
-| Conditional text (variables) | 🔲 Planned |
+| Arrow-key choice navigation | 🔲 Planned |
 | Save / load progress | 🔲 Planned |
 | Multiple themes (light, dark, accessibility) | 🔲 Planned |
 | External story file loading | 🔲 Planned |
-| PWA / offline support | 🔲 Planned |
 
 ---
 
-## File Structure
+## Version History
 
-The engine is currently a single self-contained file:
-
-```
-test-game.html    — complete engine, parser, renderer, and example story
-```
-
-A modular version splitting parser, engine, and renderer into separate JS files is planned for a future release.
+| Version | Changes |
+|---------|---------|
+| v1.7.0 | Text size setting (S/M/L) in settings panel. Flash inline effect `??word??` — rapid double-blink for emphasis; respects `skipEffects` and hard mode. |
+| v1.6.0 | Story launcher (`launcher.html`): select stories from a card-based menu. `stories.js` manifest defines available stories. `index.html` now loads story dynamically via `?story=<id>` query param and redirects to launcher if none is given. Back-link in game header. |
+| v1.5.0 | Settings panel (⚙ in header): light/dark mode, starting speed, lock speed, no pauses, skip effects, skip formatting, anchor letter, hard mode, progress bar toggle, minimum word display time. All settings persisted to localStorage. Individual settings refactored out of the hardMode flag. |
+| v1.4.0 | Variables and scoring: `{set}`, `{if}...{/if}`, `{{var}}` interpolation, conditional choices. Nested `{if}` supported. `{if}` segments are pre-parsed and injected into the live segment stream at runtime. |
+| v1.3.0 | Added hard mode: 600 WPM, no text effects, no pauses, RSVP choices cap at 2 cycles, sequence choices get a 6-second forced timer. |
+| v1.2.0 | Added `{choices: rsvp}` mode — choices play out word by word at RSVP speed; click or space selects the current choice; after 3 full cycles a random choice is picked with a message. |
+| v1.1.0 | Split into separate HTML, CSS, and JS files. Added `ENGINE_VERSION` constant. Parser stubs for `{set}` and `{if}` (silently skipped). Tell-Tale Heart comprehension example. |
+| v1.0.0 | Initial release — single self-contained HTML file. |
 
 ---
 
@@ -217,6 +348,8 @@ A modular version splitting parser, engine, and renderer into separate JS files 
 **Spell out words sparingly.** `!!word!!` is most effective for names, sounds, or moments you want to make feel deliberate. It loses impact if used too often.
 
 **Use the timer to create pressure.** A `@@10@@` before a life-or-death choice makes the player feel it. Default (no timer) is fine for contemplative choices.
+
+**For comprehension questions, keep feedback brief.** One or two lines confirming the answer before returning to the story. The story is the experience; the question is a beat, not a lesson.
 
 ---
 

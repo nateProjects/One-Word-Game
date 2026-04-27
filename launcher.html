@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RSVP//ENGINE</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  #launcher {
+    width: min(700px, 95vw);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  #launcher-heading {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    color: var(--dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #story-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .story-card {
+    display: block;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .story-card::before {
+    content: '▶ ';
+    position: absolute;
+    left: 24px;
+    top: 20px;
+    color: var(--dim);
+    font-size: 10px;
+    transition: color 0.15s;
+  }
+
+  .story-card:hover {
+    border-color: var(--accent);
+    background: var(--highlight-bg);
+  }
+
+  .story-card:hover::before { color: var(--accent); }
+
+  .story-card-title {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(13px, 3vw, 17px);
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    padding-left: 18px;
+  }
+
+  .story-card-tagline {
+    font-family: 'Courier Prime', monospace;
+    font-size: clamp(14px, 3vw, 16px);
+    color: var(--text);
+    margin-bottom: 14px;
+    padding-left: 18px;
+    line-height: 1.5;
+  }
+
+  .story-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-left: 18px;
+  }
+
+  .story-card-meta {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    letter-spacing: 0.08em;
+  }
+
+  .story-card-play {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 0.12em;
+    transition: color 0.15s;
+  }
+
+  .story-card:hover .story-card-play { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="corner-tl">RSVP//ENGINE</div>
+<div id="corner-br">SELECT A STORY</div>
+
+<div id="launcher">
+  <div id="launcher-heading">Stories</div>
+  <div id="story-list"></div>
+</div>
+
+<script src="stories.js"></script>
+<script>
+  const STORAGE_KEY = 'rsvp-settings';
+
+  // Apply saved dark/light preference immediately
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    if (saved.darkMode === false) document.body.classList.add('light-mode');
+  } catch {}
+
+  const list = document.getElementById('story-list');
+
+  STORY_MANIFEST.forEach(story => {
+    const a = document.createElement('a');
+    a.className = 'story-card';
+    a.href = `index.html?story=${story.id}`;
+    a.innerHTML =
+      `<div class="story-card-title">${story.title}</div>` +
+      `<div class="story-card-tagline">${story.tagline}</div>` +
+      `<div class="story-card-footer">` +
+        `<span class="story-card-meta">${story.meta}</span>` +
+        `<span class="story-card-play">PLAY ▶</span>` +
+      `</div>`;
+    list.appendChild(a);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+// Story manifest — add an entry here for each story file.
+// The story file must be named story-{id}.js and export GAME_TEXT.
+
+const STORY_MANIFEST = [
+  {
+    id:      'forest',
+    title:   'The Forest Path',
+    tagline: 'A walk in the dark where the path splits in two.',
+    meta:    'Short · ~3 min · Branching RSVP choices',
+  },
+  {
+    id:      'telltale',
+    title:   'The Tell-Tale Heart',
+    tagline: 'Edgar Allan Poe · 1843 · Public Domain',
+    meta:    '~15 min · 5 comprehension questions',
+  },
+];
