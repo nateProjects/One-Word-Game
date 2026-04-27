@@ -172,7 +172,7 @@ const engine = new RSVPEngine(GAME_TEXT, { hardMode: true });
 
 | Setting | Normal | Hard mode |
 |---------|--------|-----------|
-| Speed | Per-passage `{speed:}` setting | Fixed 600 WPM, always |
+| Speed | Per-passage `{speed:}` setting | Fixed 900 WPM, always |
 | Text effects | Bold, italic, highlight, underline, etc. | Plain text only |
 | Spell-out `!!word!!` | Letter-by-letter animation | Shown as regular word |
 | Speed boost `^^word^^` | Adds WPM | Ignored |
@@ -346,28 +346,6 @@ ___
 | v1.2.0 | Added `{choices: rsvp}` mode — choices play out word by word at RSVP speed; click or space selects the current choice; after 3 full cycles a random choice is picked with a message. |
 | v1.1.0 | Split into separate HTML, CSS, and JS files. Added `ENGINE_VERSION` constant. Parser stubs for `{set}` and `{if}` (silently skipped). Tell-Tale Heart comprehension example. |
 | v1.0.0 | Initial release — single self-contained HTML file. |
-
----
-
-## Writing Tips
-
-**Keep sentences short.** Long sentences work better when broken into fragments across multiple lines. Each line becomes its own word sequence, with blank lines between them creating natural breathing room.
-
-**Use pause points intentionally.** A `___` pause before a revelation or choice gives the reader a moment to absorb what they've just read. Don't overuse them.
-
-**Vary your speeds.** A tense passage at 600 WPM followed by a quiet one at 200 WPM creates a real sense of pace change. Passage-level `{speed:}` settings are your primary pacing tool.
-
-**Spell out words sparingly.** `!!word!!` is most effective for names, sounds, or moments you want to make feel deliberate. It loses impact if used too often.
-
-**Use the timer to create pressure.** A `@@10@@` before a life-or-death choice makes the player feel it. Default (no timer) is fine for contemplative choices.
-
-**For comprehension questions, keep feedback brief.** One or two lines confirming the answer before returning to the story. The story is the experience; the question is a beat, not a lesson.
-
----
-
-## Licence
-
-MIT — free to use, modify, and distribute.
 
 ---
 
