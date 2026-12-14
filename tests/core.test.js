@@ -301,6 +301,12 @@ test('a passage can set the place name shown in the header', () => {
   assert.equal(passages.b.segments[0].words[0].rawText, 'Hi.');   // the settings line isn't read out
 });
 
+test('a line starting with %% is a comment, with or without a closing %%', () => {
+  const words = new RSVPParser().parse('###a###\n%% closed %%\n%% not closed\nHello.').passages.a.segments
+    .flatMap(s => s.type === 'words' ? s.words.map(w => w.rawText) : []);
+  assert.deepEqual(words, ['Hello.']);
+});
+
 test('spell-out and flash markers allow punctuation outside them', () => {
   const words = new RSVPParser().parse('###a###\nrunning !!water!!. "??Run!??" ??FIGHT.?? !!fox!! plain!').passages.a.segments[0].words;
   const flags = words.map(w => [w.rawText, w.spelled, w.flash]);
@@ -333,11 +339,11 @@ test('chapters: names (quoted if they contain commas) and the contents list', ()
 });
 
 // Play a story to its end, always taking the first choice, with quiz_mode set
-// as the engine sets it. Returns the passages visited.
-function walk(passages, quizMode) {
-  const vars = {};
+// as the engine sets it. Returns the passages visited and the text shown.
+function walk(passages, quizMode, { start = Object.keys(passages)[0], vars = {} } = {}) {
   const visited = [];
-  let name = Object.keys(passages)[0];
+  const text = [];
+  let name = start;
   for (let guard = 0; guard < 500; guard++) {
     visited.push(name);
     vars[QUIZ_VAR] = quizMode;
@@ -346,14 +352,15 @@ function walk(passages, quizMode) {
     for (let i = 0; i < segs.length && !next; i++) {
       const seg = segs[i];
       if (seg.type === 'set') evalSet(vars, seg.expr);
+      if (seg.type === 'words') text.push(resolveVars(vars, seg.words.map(w => w.rawText).join(' ')));
       if (seg.type === 'if' && evalCondition(vars, seg.condition)) segs.splice(i + 1, 0, ...seg.segments);
       if (seg.type === 'jump') next = seg.dest;
       if (seg.type === 'choices') {
-        if (seg.choices[0].dest === Object.keys(passages)[0]) return visited;   // "Read again"
+        if (seg.choices[0].dest === Object.keys(passages)[0]) return { visited, text: text.join(' ') };   // "Read again"
         next = seg.choices[0].dest;
       }
     }
-    if (!next) return visited;
+    if (!next) return { visited, text: text.join(' ') };
     name = next;
   }
   throw new Error('story never ended');
@@ -367,11 +374,32 @@ test('The Tell-Tale Heart: reading mode skips every question, quiz mode asks the
   assert.equal(storyContents(passages).chapters.length, 5);
 
   const reading = walk(passages, false);
-  assert.deepEqual(reading, ['intro', 'chapter-2', 'chapter-3', 'chapter-4', 'chapter-5', 'ending']);
+  assert.deepEqual(reading.visited, ['intro', 'chapter-2', 'chapter-3', 'chapter-4', 'chapter-5', 'ending']);
+  assert.doesNotMatch(reading.text, /You scored|You answered \d|%%/);
 
   const quiz = walk(passages, true);
-  for (let q = 1; q <= 5; q++) assert.ok(quiz.includes(`q${q}-prompt`), `quiz mode should ask question ${q}`);
-  assert.equal(quiz.at(-1), 'ending');
+  for (let q = 1; q <= 5; q++) assert.ok(quiz.visited.includes(`q${q}-prompt`), `quiz mode should ask question ${q}`);
+  assert.equal(quiz.visited.at(-1), 'ending');
+  assert.match(quiz.text, /You scored 5 out of 5\./);   // first choice is always the right answer
+});
+
+test('The Tell-Tale Heart: the score only counts questions actually answered', () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'story-telltale.js'), 'utf8') + ';this.T = GAME_TEXT', ctx);
+  const { passages } = new RSVPParser().parse(ctx.T);
+
+  // Jumped to chapter 4 from the contents: questions 4 and 5 only
+  const jumped = walk(passages, true, { start: 'chapter-4' });
+  assert.match(jumped.text, /You answered 2 of the 5 questions, and got 2 right\./);
+  assert.doesNotMatch(jumped.text, /out of 5|%%/);
+
+  // Went back and answered question 1 again: the first answer stands
+  const vars = { score: 0, asked: 0 };
+  for (const p of ['q1-wrong', 'q1-correct']) for (const seg of passages[p].segments) {
+    if (seg.type === 'if' && evalCondition(vars, seg.condition)) seg.segments.forEach(x => x.type === 'set' && evalSet(vars, x.expr));
+  }
+  assert.deepEqual([vars.asked, vars.score], [1, 0]);
 });
 
 test('every story in the manifest parses, and every choice and jump leads somewhere', () => {

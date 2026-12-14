@@ -8,6 +8,12 @@ const GAME_TEXT = `
 ###intro###
 {speed: 300, anchor: yes, chapter: The Eye}
 {set: score = 0}
+{set: asked = 0}
+{set: q1_done = false}
+{set: q2_done = false}
+{set: q3_done = false}
+{set: q4_done = false}
+{set: q5_done = false}
 
 ==TRUE!==
 
@@ -121,10 +127,18 @@ about the old man?
 {/choices}
 
 ###q1-correct###
+{if: !q1_done}
 {set: score += 1}
+{set: asked += 1}
+{set: q1_done = true}
+{/if}
 <<q1-feedback>>
 
 ###q1-wrong###
+{if: !q1_done}
+{set: asked += 1}
+{set: q1_done = true}
+{/if}
 <<q1-feedback>>
 
 ###q1-feedback###
@@ -276,10 +290,18 @@ before the old man **woke**?
 {/choices}
 
 ###q2-correct###
+{if: !q2_done}
 {set: score += 1}
+{set: asked += 1}
+{set: q2_done = true}
+{/if}
 <<q2-feedback>>
 
 ###q2-wrong###
+{if: !q2_done}
+{set: asked += 1}
+{set: q2_done = true}
+{/if}
 <<q2-feedback>>
 
 ###q2-feedback###
@@ -609,10 +631,18 @@ Where did the narrator **hide** the body?
 {/choices}
 
 ###q3-correct###
+{if: !q3_done}
 {set: score += 1}
+{set: asked += 1}
+{set: q3_done = true}
+{/if}
 <<q3-feedback>>
 
 ###q3-wrong###
+{if: !q3_done}
+{set: asked += 1}
+{set: q3_done = true}
+{/if}
 <<q3-feedback>>
 
 ###q3-feedback###
@@ -740,10 +770,18 @@ Why did the **police** come to the house?
 {/choices}
 
 ###q4-correct###
+{if: !q4_done}
 {set: score += 1}
+{set: asked += 1}
+{set: q4_done = true}
+{/if}
 <<q4-feedback>>
 
 ###q4-wrong###
+{if: !q4_done}
+{set: asked += 1}
+{set: q4_done = true}
+{/if}
 <<q4-feedback>>
 
 ###q4-feedback###
@@ -935,10 +973,18 @@ to **confess**?
 {/choices}
 
 ###q5-correct###
+{if: !q5_done}
 {set: score += 1}
+{set: asked += 1}
+{set: q5_done = true}
+{/if}
 <<q5-feedback>>
 
 ###q5-wrong###
+{if: !q5_done}
+{set: asked += 1}
+{set: q5_done = true}
+{/if}
 <<q5-feedback>>
 
 ###q5-feedback###
@@ -972,7 +1018,11 @@ ___
 
 ___
 
+%% Only questions actually answered count: jumping ahead with the     %%
+%% contents skips some, and a question answered twice counts the first %%
+%% answer only.                                                        %%
 {if: quiz_mode}
+{if: asked == 5}
 You scored {{score}} out of 5.
 
 {if: score >= 4}
@@ -997,6 +1047,12 @@ Perhaps the narrator's ==anxiety== was contagious.
 The eye was watching.
 
 You were **not**.
+{/if}
+{/if}
+{if: asked < 5}
+{if: asked > 0}
+You answered {{asked}} of the 5 questions, and got {{score}} right.
+{/if}
 {/if}
 {/if}
 

@@ -122,7 +122,7 @@ There's nothing to install. The tests also parse every bundled story and check e
 | `{speed: 300}` | Passage settings block (place at top of passage) |
 | `___` | Pause point — waits for click/spacebar to continue |
 | `<<destination>>` | Jump to a named passage |
-| `%%comment%%` | Comment — ignored during playback |
+| `%%comment%%` | Comment line, ignored during playback (any line starting with `%%`) |
 | `{stats}` | Show the reading stats card (words read, reading time, effective WPM); waits for click/spacebar |
 
 ### Text Formatting

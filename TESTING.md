@@ -76,5 +76,5 @@ Nothing should look or play differently. The logic moved into `rsvp-core.js`, an
 
 - [ ] **Read / Read + quiz.** On the story list, *The Tell-Tale Heart* card has both buttons. *Read* should play straight through with no questions and no score at the end; *Read + quiz* asks all five. The choice is remembered: the highlighted button shows which one is on.
 - [ ] **Contents on a phone.** Tap ☰: reading pauses, the chapter you're in is marked ▶, and each chapter shows its time at your speed. Jump ahead and back, try ◀ Previous / Next ▶, and check the back gesture closes the panel rather than leaving the story.
-- [ ] **Jumping skips the questions you passed.** Jumping to a later chapter in quiz mode skips earlier questions, so the score at the end is out of 5 but only counts the questions you answered. Decide whether that's OK or whether the score should say "of the ones you answered".
+- [ ] **Score after jumping.** In quiz mode, jump to *The Police* from the contents and finish: the ending should say *You answered 2 of the 5 questions, and got N right*, not *out of 5*. Going back and answering a question again keeps your first answer.
 - [ ] **Continue.** It should now say *from: The Police* (the chapter name) rather than an internal name like *q4-feedback*.

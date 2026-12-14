@@ -427,7 +427,8 @@ class RSVPParser {
       }
 
       // Comments %%...%%
-      if (line.match(/^%%.*%%$/)) { i++; continue; }
+      // Comment line: starts with %% (closing %% optional)
+      if (line.startsWith('%%')) { i++; continue; }
 
       // Pause point ___
       if (line === '___') {
