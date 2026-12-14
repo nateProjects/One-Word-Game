@@ -38,6 +38,20 @@ Speed changes are an offset on each passage's own `{speed:}`, so a slow passage 
 
 No installation, no dependencies.
 
+### Install as an app (offline)
+
+When the files are served over **HTTPS** (e.g. GitHub Pages) or from `localhost`, the app can be installed to a phone's home screen: *Add to Home Screen* in Safari's share menu, or *Install app* in Chrome. It then opens full-screen with its own icon and works **offline**. A service worker caches the app, fonts and every story listed in `stories.js`.
+
+Opening the files directly (`file://`) still works for development, but without install or offline support; browsers only allow service workers over http(s). To test locally:
+
+```
+python3 -m http.server 8000     # then open http://localhost:8000/launcher.html
+```
+
+Online, the service worker always fetches the latest files first, so edits show up on a normal reload. The cache is named after `ENGINE_VERSION`, so bumping the engine version clears old caches. Adding a story to `stories.js` caches it automatically.
+
+**Back button:** on phones, back (or the back gesture) closes the settings panel first, then returns to the story list. A story opened directly from a link also goes back to the story list rather than out of the app.
+
 ---
 
 ## File Structure
@@ -50,6 +64,11 @@ engine.js           — RSVPParser and RSVPEngine classes (versioned)
 stories.js          — Story manifest (list of available stories)
 story-forest.js     — Example story: The Forest Path
 story-telltale.js   — Example story: The Tell-Tale Heart (with comprehension questions)
+story-fight.js      — Example story: The Highwayman (combat demo)
+manifest.webmanifest — Web app manifest (name, icons, colours) for home-screen install
+sw.js               — Service worker: offline caching
+fonts/              — Courier Prime and Space Mono (woff2) with their OFL licences
+icons/              — App icons, Apple touch icon and favicon
 test-game.html      — Legacy single-file version (v1.0, kept for reference)
 ```
 
@@ -372,6 +391,9 @@ ___
 | Pause when app is backgrounded | ✅ Complete |
 | Keep screen awake while reading | ✅ Complete |
 | Mobile viewport height & safe areas (notch, home indicator) | ✅ Complete |
+| Installable web app (manifest, icons) | ✅ Complete |
+| Works offline (service worker, bundled fonts) | ✅ Complete |
+| Back button closes settings / returns to story list | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -380,6 +402,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.4.0 | Installable web app: `manifest.webmanifest`, icons (including a maskable icon and Apple touch icon), theme colour that follows the in-app theme, and iOS home-screen tags. Offline: Courier Prime and Space Mono are bundled locally instead of loaded from Google Fonts, and a service worker (`sw.js`) caches the app, fonts and all stories, network-first so edits show up when online. Back button: closes the settings panel first, then returns to the story list; a story opened directly gets the story list placed behind it. Opening settings pauses reading; Esc closes settings. No iOS copy/look-up callout on long-press of the word or controls. |
 | v2.3.0 | Phone basics: the story pauses when the app is backgrounded or closed (`visibilitychange` / `pagehide`), and choice timers, rotating choices, countdowns and RSVP choices hold while hidden. The screen is kept awake while words are flowing (Screen Wake Lock API), released at pauses, choices and endings. Layout uses `100dvh` so it follows mobile browser bars, and safe-area padding (`viewport-fit=cover`) keeps content clear of notches and the home indicator. The launcher's story list now scrolls when it's taller than the screen. Tapping the word area during button choices no longer shows a "paused" hint. |
 | v2.2.0 | Soft start: the first three words after an interruption stay up longer (×1.6/×1.3/×1.1); on by default. Live speed control: ↑/↓ keys, on-screen ▲/▼ buttons and vertical swipes change speed by 25 WPM as an offset on each passage's speed, remembered between sessions. Reading stats: `{stats}` markup shows words read, active reading time and effective WPM; shown automatically at dead-end passages; saved with progress. Shrink-to-fit now also applies when *Fixed focus point* is off and to spelled-out words. All three stories end with `{stats}`. |
 | v2.1.0 | Fixed focus point: each word is split around its optimal recognition point, which stays pinned to the centre line between guide ticks. Long words shrink to fit. The anchor highlight now uses the same focus letter, and now also shows in hard mode, with *Skip formatting*, and on `{{var}}` words. Natural pacing: extra display time at sentence and clause ends, numbers, line ends and paragraph breaks, with Off/Light/Normal/Strong strength. Single `!` punctuation is no longer dropped in plain-text modes. Words inside `{if}` blocks now inherit the passage's `anchor` and `speed`. |

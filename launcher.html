@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>RSVP//ENGINE</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="One Word">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="preload" href="fonts/courier-prime-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <style>
   /* The story list can be taller than a phone screen: let it scroll.
@@ -130,6 +139,9 @@
     if (saved.highContrast) document.body.classList.add('high-contrast');
     else if (saved.darkMode === false) document.body.classList.add('light-mode');
   } catch {}
+  // Browser/status bar colour follows the theme
+  document.querySelector('meta[name="theme-color"]').content =
+    getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0f';
 
   const list = document.getElementById('story-list');
 
@@ -146,6 +158,12 @@
       `</div>`;
     list.appendChild(a);
   });
+</script>
+<script>
+  // Offline support (service workers only run over http/https, not file://)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js');
+  }
 </script>
 </body>
 </html>

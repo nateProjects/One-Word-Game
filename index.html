@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>RSVP Story Engine</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="One Word">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="preload" href="fonts/courier-prime-400-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -186,6 +195,9 @@
     document.body.classList.remove('text-sm', 'text-lg');
     if (s.textSize === 'small') document.body.classList.add('text-sm');
     else if (s.textSize === 'large') document.body.classList.add('text-lg');
+    // Browser/status bar colour follows the theme
+    document.querySelector('meta[name="theme-color"]').content =
+      getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0f';
   }
 
   // Apply display settings immediately to avoid theme flash
@@ -235,12 +247,29 @@
     const openBtn  = document.getElementById('settings-btn');
     const closeBtn = document.getElementById('settings-close');
 
-    openBtn.addEventListener('click', () => {
+    // Opening settings adds a history entry, so the phone's back button or
+    // gesture closes the panel instead of leaving the story.
+    function openSettings() {
+      if (engine.isWordFlowing()) engine.pause(); // don't read on behind the panel
       syncPanelToSettings(engine.settings);
       overlay.classList.add('open');
+      history.pushState({ settingsOpen: true }, '');
+    }
+
+    function closeSettings({ fromHistory = false } = {}) {
+      if (!overlay.classList.contains('open')) return;
+      overlay.classList.remove('open');
+      // Closed with ✕, a tap outside or Esc: drop the entry openSettings() added
+      if (!fromHistory && history.state?.settingsOpen) history.back();
+    }
+
+    openBtn.addEventListener('click', openSettings);
+    closeBtn.addEventListener('click', () => closeSettings());
+    overlay.addEventListener('click', e => { if (e.target === overlay) closeSettings(); });
+    window.addEventListener('popstate', () => closeSettings({ fromHistory: true }));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeSettings();
     });
-    closeBtn.addEventListener('click', () => overlay.classList.remove('open'));
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
 
     const hardModeRows = ['s-row-lock-speed', 's-row-no-pauses', 's-row-soft-start', 's-row-skip-effects', 's-row-skip-format'];
 
@@ -355,11 +384,33 @@
   if (!storyId) {
     window.location.replace('launcher.html');
   } else {
+    // Opened directly (shared link, bookmark, home-screen shortcut) rather than
+    // from the launcher: put the launcher behind this page in history, so back
+    // goes to the story list instead of out of the app.
+    // (http/https only: file:// pages may not rewrite history URLs.)
+    if (location.protocol.startsWith('http') &&
+        !document.referrer.includes('launcher.html') && !history.state) {
+      try {
+        const here = location.href;
+        history.replaceState({ launcherBehind: true }, '', 'launcher.html');
+        history.pushState({ storyPage: true }, '', here);
+      } catch { /* never block the story from loading */ }
+    }
+    window.addEventListener('popstate', e => {
+      if (e.state?.launcherBehind) location.replace('launcher.html');
+    });
+
     const s = document.createElement('script');
     s.src = `story-${storyId}.js`;
     s.onerror = () => window.location.replace('launcher.html');
     s.onload = initEngine;
     document.head.appendChild(s);
+  }
+</script>
+<script>
+  // Offline support (service workers only run over http/https, not file://)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js');
   }
 </script>
 </body>
