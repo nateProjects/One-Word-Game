@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.3.0
+// Version 2.4.0
 
-const ENGINE_VERSION = '2.3.0';
+const ENGINE_VERSION = '2.4.0';
 
 const SETTINGS_DEFAULTS = {
   darkMode:       true,

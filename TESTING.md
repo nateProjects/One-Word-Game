@@ -24,3 +24,16 @@ Things to check by playing through the stories.
 - [ ] **Address bar.** In iOS Safari and Android Chrome, scroll or tap so the address bar shows and hides: the word should stay centred without the layout jumping.
 - [ ] **Launcher scrolling.** With the phone in landscape, all story cards should be reachable by scrolling. Note the fixed *RSVP//ENGINE* corner label overlaps the *STORIES* heading at the top (this was already the case before v2.3.0).
 - [ ] **Spelled-out word interrupted.** If the app is backgrounded while a `!!word!!` is being spelled out, resuming moves on to the next word rather than re-spelling it (same as a manual pause today). Decide if that's OK.
+
+## v2.4.0 — Installable, offline, back button
+
+These need the site served over HTTPS (e.g. GitHub Pages) to test on a phone.
+
+- [ ] **Install on iPhone and Android.** Add to Home Screen / Install app: check the name (*One Word*), the icon (the maskable version on Android, which gets cropped to a circle or squircle) and that it opens full-screen.
+- [ ] **iOS status bar in light mode.** The status bar is set to `black-translucent` (white text over the page) to suit the dark theme. In light mode or high contrast, check the clock and battery are still readable.
+- [ ] **Offline on a real phone.** Open the app once online, turn on airplane mode, then open it again and play a story you haven't opened before. Only tested by stopping the local server in desktop Chrome.
+- [ ] **Updates arrive.** After pushing a change, an installed copy online should pick it up on the next launch.
+- [ ] **Wake lock in the installed app on iOS.** This may work in the home-screen app even where plain Safari doesn't (follows on from the v2.3.0 item).
+- [ ] **Back gesture.** Android back button and iOS edge-swipe: settings closes first, then the story list. Note the installed iOS app has no back gesture; the *← STORIES* link is the way out there.
+- [ ] **Long-press the word on iOS.** There should be no copy / look-up menu, and the tap should still pause.
+- [ ] **App name.** The manifest uses *One Word — RSVP Stories* (home screen label *One Word*), while the page titles say *RSVP Story Engine*. Pick one name and update `manifest.webmanifest`, the `apple-mobile-web-app-title` tags and the `<title>`s.
