@@ -86,8 +86,9 @@ body::before {
 }
 
 #word {
+  --word-size: clamp(36px, 8vw, 72px);
   font-family: 'Courier Prime', monospace;
-  font-size: clamp(36px, 8vw, 72px);
+  font-size: var(--word-size);
   line-height: 1;
   text-align: center;
   position: relative;
@@ -119,8 +120,41 @@ body::before {
 #word.rsvp-choice { color: var(--accent); }
 
 /* Text size overrides */
-body.text-sm #word { font-size: clamp(24px, 5vw, 48px); }
-body.text-lg #word { font-size: clamp(48px, 11vw, 96px); }
+body.text-sm #word { --word-size: clamp(24px, 5vw, 48px); }
+body.text-lg #word { --word-size: clamp(48px, 11vw, 96px); }
+
+/* Fixed focus point: the word is split into equal-width left/right columns
+   around the focus letter, so that letter always sits on the centre line.
+   --w-ch (set by the engine) is the width in characters the word needs when
+   centred on its focus letter; Courier Prime glyphs are 0.6em wide, so the
+   font shrinks just enough to keep long words inside the stage. */
+#word-stage { container-type: inline-size; }
+
+#word.pinned {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  font-size: min(var(--word-size), calc(98cqw / (var(--w-ch, 1) * 0.6)));
+}
+#word.pinned .w-left  { flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; }
+#word.pinned .w-focus { flex: 0 0 auto; white-space: pre; }
+#word.pinned .w-right { flex: 1 1 0; min-width: 0; text-align: left;  white-space: nowrap; }
+
+/* Guide ticks above and below the focus letter */
+#word.pinned::before,
+#word.pinned::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  height: 10px;
+  background: var(--dim);
+  opacity: 0.6;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#word.pinned::before { top: -18px; }
+#word.pinned::after  { bottom: -18px; }
 
 /* Flash effect */
 @keyframes wordFlash {
@@ -140,6 +174,15 @@ body.text-lg #word { font-size: clamp(48px, 11vw, 96px); }
   position: relative;
 }
 body.no-anchor-letter .anchor-letter { color: inherit; }
+/* Formatting tags inside the focus letter (strong/em/mark) keep the highlight colour */
+body:not(.no-anchor-letter) #word .anchor-letter * { color: var(--accent); }
+
+/* A formatted word split into before/focus/after must read as one piece:
+   only the outer ends keep the mark's padding, and empty fragments vanish. */
+#word .w-left mark  { padding-right: 0; }
+#word .w-focus mark { padding-left: 0; padding-right: 0; }
+#word .w-right mark { padding-left: 0; }
+#word .w-left :empty, #word .w-right :empty { display: none; }
 body.no-progress #progress-bar { visibility: hidden; }
 
 /* Text formatting */

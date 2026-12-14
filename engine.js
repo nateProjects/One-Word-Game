@@ -1,11 +1,13 @@
 // RSVP Story Engine
-// Version 2.0.0
+// Version 2.1.0
 
-const ENGINE_VERSION = '2.0.0';
+const ENGINE_VERSION = '2.1.0';
 
 const SETTINGS_DEFAULTS = {
   darkMode:       true,
   anchorLetter:   false,
+  pinWords:       true,
+  pauseIntensity: 1,
   showProgress:   true,
   textSize:       'medium',
   highContrast:   false,
@@ -17,6 +19,76 @@ const SETTINGS_DEFAULTS = {
   minWordMs:      0,
   hardMode:       false,
 };
+
+// Natural pacing: how much longer a word stays up, at pauseIntensity 1.
+// The final multiplier is 1 + (factor - 1) * intensity.
+const PAUSE_FACTORS = {
+  sentence:  2.0,   // ends with . ! ? …
+  clause:    1.5,   // ends with , ; : — –  (also: end of a line inside a paragraph)
+  number:    1.8,   // contains a digit
+  paragraph: 2.2,   // last word before a blank line
+};
+
+const TRAILING_CLOSERS = `["'”’)\\]]*$`;
+const SENTENCE_END_RE  = new RegExp(`[.!?…]${TRAILING_CLOSERS}`);
+const CLAUSE_END_RE    = new RegExp(`[,;:—–]${TRAILING_CLOSERS}`);
+
+const ENTITY_RE = /^&(#\d+|#x[\da-f]+|\w+);/i;
+
+// Strip tags and collapse entities to one placeholder char, so lengths match
+// what splitHtmlAt() counts.
+function htmlToPlain(html) {
+  return html.replace(/<[^>]*>/g, '').replace(/&(#\d+|#x[\da-f]+|\w+);/gi, '&');
+}
+
+// Optimal recognition point: about a third of the way into the word,
+// ignoring leading/trailing punctuation. Tokens with no letters are centred.
+function focusIndex(plain) {
+  const lead = plain.match(/^[^\p{L}\p{N}]*/u)[0].length;
+  const core = plain.slice(lead).replace(/[^\p{L}\p{N}]+$/u, '');
+  const n = core.length;
+  if (n === 0) return Math.max(0, Math.floor((plain.length - 1) / 2));
+  return lead + (n <= 1 ? 0 : n <= 5 ? 1 : n <= 9 ? 2 : 3);
+}
+
+// Split an HTML fragment into [before, focus char, after] at a plain-text
+// index, closing and reopening any formatting tags that span a split.
+function splitHtmlAt(html, index) {
+  const parts = ['', '', ''];
+  const open = [];
+  const reopen   = () => open.join('');
+  const closeAll = () => open.slice().reverse()
+    .map(t => `</${t.match(/^<\s*([\w-]+)/)[1]}>`).join('');
+
+  let part = 0;
+  let charIndex = 0;
+  let i = 0;
+  while (i < html.length) {
+    if (html[i] === '<') {
+      const end = html.indexOf('>', i);
+      if (end !== -1) {
+        const tag = html.slice(i, end + 1);
+        if (tag.startsWith('</')) open.pop();
+        else if (!tag.endsWith('/>')) open.push(tag);
+        parts[part] += tag;
+        i = end + 1;
+        continue;
+      }
+    }
+    const entity = html[i] === '&' ? html.slice(i).match(ENTITY_RE) : null;
+    const ch = entity ? entity[0] : html[i];
+    const target = charIndex < index ? 0 : charIndex === index ? 1 : 2;
+    if (target !== part) {
+      parts[part] += closeAll();
+      part = target;
+      parts[part] += reopen();
+    }
+    parts[part] += ch;
+    i += ch.length;
+    charIndex++;
+  }
+  return parts;
+}
 
 // ─────────────────────────────────────────────
 //  PARSER
@@ -61,9 +133,9 @@ class RSVPParser {
     return { title: gameTitle, passages };
   }
 
-  parsePassage(lines) {
+  parsePassage(lines, inheritedSettings = null) {
     const passage = {
-      settings: { speed: 300, anchor: false },
+      settings: inheritedSettings ? { ...inheritedSettings } : { speed: 300, anchor: false },
       segments: []
     };
 
@@ -131,7 +203,7 @@ class RSVPParser {
           blockLines.push(lines[i]);
           i++;
         }
-        const blockPassage = this.parsePassage(blockLines);
+        const blockPassage = this.parsePassage(blockLines, passage.settings);
         passage.segments.push({ type: 'if', condition, segments: blockPassage.segments });
         i++; continue;
       }
@@ -161,7 +233,8 @@ class RSVPParser {
       if (line !== '') {
         const words = this.tokeniseLine(line, passage.settings);
         if (words.length) {
-          passage.segments.push({ type: 'words', words });
+          const paragraphEnd = i + 1 >= lines.length || lines[i + 1].trim() === '';
+          passage.segments.push({ type: 'words', words, paragraphEnd });
         }
       }
 
@@ -188,13 +261,15 @@ class RSVPParser {
       const spelled   = /^!!.+!!$/.test(cleanWord);
       const flash     = !spelled && /^\?\?.+\?\?$/.test(cleanWord);
       const inner     = (spelled || flash) ? cleanWord.slice(2, -2) : cleanWord;
-      const html      = this.wordToHtml(inner, settings);
+      const html      = this.applyInlineFormatting(inner);
 
       tokens.push({
         html,
         spelled,
         flash,
-        rawText: inner.replace(/[*_~=+!^]/g, '').replace(/[<>]/g, ''),
+        // Plain text with markup removed but real punctuation (e.g. a single "!") kept
+        rawText: html.replace(/<[^>]+>/g, '').replace(/[<>]/g, ''),
+        anchor: !!settings.anchor,
         wpmBoost,
         baseSpeed: settings.speed
       });
@@ -213,14 +288,6 @@ class RSVPParser {
     return word.replace(/\^{2,}(.+?)\^{2,}/, '$1').replace(/^\^+|\^+$/g, '');
   }
 
-  wordToHtml(word, settings) {
-    let w = this.applyInlineFormatting(word);
-    if (settings && settings.anchor && !w.includes('{{')) {
-      w = this.addAnchor(w);
-    }
-    return w;
-  }
-
   applyInlineFormatting(text) {
     let t = text;
     t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -233,27 +300,6 @@ class RSVPParser {
     t = t.replace(/\?\?(.+?)\?\?/g, '$1');
     t = t.replace(/\*\*|\*|~~|==|\+\+|!!|\^{2,}|\?\?/g, '');
     return t;
-  }
-
-  addAnchor(html) {
-    const plainText = html.replace(/<[^>]+>/g, '');
-    if (!plainText.trim()) return html;
-    const mid = Math.floor(plainText.length / 2);
-    let charIndex = 0;
-    let result = '';
-    let inTag = false;
-    for (let i = 0; i < html.length; i++) {
-      if (html[i] === '<') { inTag = true; result += html[i]; continue; }
-      if (html[i] === '>') { inTag = false; result += html[i]; continue; }
-      if (inTag) { result += html[i]; continue; }
-      if (charIndex === mid) {
-        result += `<span class="anchor-letter">${html[i]}</span>`;
-      } else {
-        result += html[i];
-      }
-      charIndex++;
-    }
-    return result;
   }
 }
 
@@ -407,6 +453,7 @@ class RSVPEngine {
   loadPassage(name) {
     const passage = this.passages[name];
     if (!passage) {
+      this.unpinWord();
       this.wordEl.innerHTML = `<span style="color:var(--danger)">PASSAGE NOT FOUND: ${name}</span>`;
       return;
     }
@@ -472,7 +519,8 @@ class RSVPEngine {
 
       if (seg.type === 'words') {
         if (this.wordIndex < seg.words.length) {
-          this.showWord(seg.words[this.wordIndex]);
+          const lineEnd = this.wordIndex === seg.words.length - 1;
+          this.showWord(seg.words[this.wordIndex], lineEnd, lineEnd && !!seg.paragraphEnd);
           this.wordIndex++;
           return;
         } else {
@@ -543,24 +591,28 @@ class RSVPEngine {
     }
   }
 
-  showWord(token) {
+  showWord(token, lineEnd = false, paragraphEnd = false) {
     this.wordEl.classList.remove('flashing');
 
     if (!(this.settings.hardMode || this.settings.skipEffects) && token.spelled) {
       this.spellWord(token, () => {
-        const delay = this.wpmToMs(this.currentSpeed);
+        const pause = this.pauseMultiplier(this.resolveVars(token.rawText), lineEnd, paragraphEnd);
+        const delay = this.wpmToMs(this.currentSpeed, null, pause);
         this.wordTimeout = setTimeout(() => this.processNext(), delay);
       });
       return;
     }
 
-    this.wordEl.innerHTML = this.resolveVars(
+    const display = this.resolveVars(
       (this.settings.hardMode || this.settings.skipFormatting) ? token.rawText : token.html
     );
+    this.renderWord(display, token.anchor);
+
     const speed = (this.settings.hardMode || this.settings.skipEffects)
       ? this.currentSpeed
       : this.currentSpeed + (token.wpmBoost || 0);
-    let delay = this.wpmToMs(speed, token.rawText);
+    const pause = this.pauseMultiplier(htmlToPlain(display), lineEnd, paragraphEnd);
+    let delay = this.wpmToMs(speed, token.rawText, pause);
 
     if (!(this.settings.hardMode || this.settings.skipEffects) && token.flash) {
       this.wordEl.classList.add('flashing');
@@ -570,8 +622,37 @@ class RSVPEngine {
     this.wordTimeout = setTimeout(() => this.processNext(), delay);
   }
 
+  // Render a word as [before][focus letter][after]. When pinWords is on, the
+  // three parts become equal-width flex columns so the focus letter always sits
+  // on the centre line; the font shrinks if the longer side would not fit.
+  renderWord(html, highlight = false) {
+    const el = this.wordEl;
+    const plain = htmlToPlain(html);
+    if (!plain.length) {
+      el.classList.remove('pinned');
+      el.innerHTML = html;
+      return;
+    }
+
+    const idx = focusIndex(plain);
+    const [before, focus, after] = splitHtmlAt(html, idx);
+    const longerSide = Math.max(idx, plain.length - idx - 1);
+
+    el.classList.toggle('pinned', !!this.settings.pinWords);
+    el.style.setProperty('--w-ch', 2 * longerSide + 1);
+    el.innerHTML =
+      `<span class="w-left">${before}</span>` +
+      `<span class="w-focus${highlight ? ' anchor-letter' : ''}">${focus}</span>` +
+      `<span class="w-right">${after}</span>`;
+  }
+
+  unpinWord() {
+    this.wordEl.classList.remove('pinned');
+  }
+
   spellWord(token, callback) {
     const plainText = token.rawText || token.html.replace(/<[^>]+>/g, '');
+    this.unpinWord();
     this.wordEl.innerHTML = '';
     this.wordEl.classList.add('spelling');
     let i = 0;
@@ -592,6 +673,7 @@ class RSVPEngine {
   }
 
   showCountdown(sequence, callback) {
+    this.unpinWord();
     this.wordEl.innerHTML = '';
     this.countdownEl.style.display = 'block';
     let i = 0;
@@ -655,7 +737,7 @@ class RSVPEngine {
       let i = 0;
       const showMsg = () => {
         if (i < message.length) {
-          this.wordEl.innerHTML = message[i];
+          this.renderWord(message[i]);
           const w = message[i];
           i++;
           this.wordTimeout = setTimeout(showMsg, this.wpmToMs(choiceSpeed, w));
@@ -675,7 +757,7 @@ class RSVPEngine {
 
       if (wordIndex < currentWords.length) {
         this.wordEl.classList.add('rsvp-choice');
-        this.wordEl.innerHTML = currentWords[wordIndex];
+        this.renderWord(currentWords[wordIndex]);
         const w = currentWords[wordIndex];
         wordIndex++;
         this.wordTimeout = setTimeout(advance, this.wpmToMs(choiceSpeed, w));
@@ -840,12 +922,29 @@ class RSVPEngine {
     }
   }
 
-  wpmToMs(wpm, text) {
+  wpmToMs(wpm, text, pauseMultiplier = 1) {
     const base = Math.round(60000 / wpm);
     const len = text ? text.length : 5;
     const lengthBonus = Math.max(0, (len - 5) * 8);
-    const raw = base + lengthBonus;
+    const raw = Math.round((base + lengthBonus) * pauseMultiplier);
     return this.settings.minWordMs ? Math.max(this.settings.minWordMs, raw) : raw;
+  }
+
+  // Extra display time for punctuation, numbers and line/paragraph ends.
+  // Off in hard mode or when pauseIntensity is 0.
+  pauseMultiplier(plainText, lineEnd = false, paragraphEnd = false) {
+    const intensity = this.settings.hardMode ? 0 : Number(this.settings.pauseIntensity ?? 1);
+    if (!intensity) return 1;
+
+    let factor = 1;
+    if (SENTENCE_END_RE.test(plainText))     factor = PAUSE_FACTORS.sentence;
+    else if (CLAUSE_END_RE.test(plainText))  factor = PAUSE_FACTORS.clause;
+    else if (/\d/.test(plainText))           factor = PAUSE_FACTORS.number;
+
+    if (paragraphEnd)  factor = Math.max(factor, PAUSE_FACTORS.paragraph);
+    else if (lineEnd)  factor = Math.max(factor, PAUSE_FACTORS.clause);
+
+    return 1 + (factor - 1) * intensity;
   }
 
   notify(msg, ms = 2000) {

@@ -112,7 +112,22 @@ Place a settings block on the first line of a passage:
 | Setting | Values | Default | Description |
 |---------|--------|---------|-------------|
 | `speed` | integer (WPM) | 300 | Words per minute for this passage |
-| `anchor` | `yes` / `no` | `no` | Highlight the middle letter of each word |
+| `anchor` | `yes` / `no` | `no` | Highlight the focus letter of each word (about a third of the way in) |
+
+### Focus Point and Natural Pacing
+
+Each word is drawn as *before · focus letter · after*. The focus letter is the optimal recognition point, about a third of the way into the word, ignoring surrounding punctuation. With **Fixed focus point** on (the default), the focus letter always sits on the centre line between two small guide ticks, so the eye never has to move. Words too long to fit shrink until they do.
+
+**Natural pacing** keeps some words on screen longer. Each factor below is the multiplier at *Normal* strength. *Light* halves the extra time and *Strong* adds 50% more:
+
+| Word | Factor |
+|------|--------|
+| Ends a sentence (`.` `!` `?` `…`) | ×2.0 |
+| Ends a clause (`,` `;` `:` `—` `–`), or ends a line inside a paragraph | ×1.5 |
+| Contains a digit | ×1.8 |
+| Last word before a blank line | ×2.2 |
+
+Only the largest factor applies. Natural pacing is off in hard mode.
 
 ### Speed Reference
 
@@ -176,6 +191,7 @@ const engine = new RSVPEngine(GAME_TEXT, { hardMode: true });
 | Text effects | Bold, italic, highlight, underline, etc. | Plain text only |
 | Spell-out `!!word!!` | Letter-by-letter animation | Shown as regular word |
 | Speed boost `^^word^^` | Adds WPM | Ignored |
+| Natural pacing | Per setting | Off |
 | Countdown `##countdown##` | Plays sequence | Skipped |
 | Pause points `___` | Waits for click/space | Skipped — flows through |
 | RSVP choices | 3 cycles before random pick | 2 cycles before random pick |
@@ -314,6 +330,8 @@ ___
 | Choices — RSVP mode (word-by-word, click to select) | ✅ Complete |
 | Choice timer with auto-advance | ✅ Complete |
 | Anchor letter highlighting | ✅ Complete |
+| Fixed focus point (ORP pinned to centre, auto-fit) | ✅ Complete |
+| Natural pacing (punctuation / paragraph pauses) | ✅ Complete |
 | Progress bar | ✅ Complete |
 | Start screen with title | ✅ Complete |
 | Comprehension question pattern | ✅ Complete |
@@ -335,6 +353,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.1.0 | Fixed focus point: each word is split around its optimal recognition point, which stays pinned to the centre line between guide ticks. Long words shrink to fit. The anchor highlight now uses the same focus letter, and now also shows in hard mode, with *Skip formatting*, and on `{{var}}` words. Natural pacing: extra display time at sentence and clause ends, numbers, line ends and paragraph breaks, with Off/Light/Normal/Strong strength. Single `!` punctuation is no longer dropped in plain-text modes. Words inside `{if}` blocks now inherit the passage's `anchor` and `speed`. |
 | v2.0.0 | Auto-save progress: passage name and variable state saved to localStorage on every passage transition (`rsvp-save-{storyId}` key). Start screen shows CONTINUE ▶ (filled, primary) if a valid save exists for the current story, alongside BEGIN ▶ (outlined, fresh start). BEGIN clears the save. Each story has its own independent save slot. |
 | v1.9.0 | Touch / mobile support: `touchend` handlers on word stage and rotating choice, `touch-action: manipulation` removes 300ms tap delay, `overscroll-behavior: none` prevents iOS bounce, `-webkit-tap-highlight-color` suppressed, responsive layout for small screens. High contrast theme: black/white/yellow palette, no scanlines, all animations suppressed; toggle in settings panel; applied on launcher too. |
 | v1.8.0 | Arrow-key choice navigation: ↑↓ moves highlight between sequence choices, Enter/Space confirms, number keys 1–9 select directly. Mouse hover syncs with keyboard index. Corner hint updated. |

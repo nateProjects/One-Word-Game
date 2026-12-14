@@ -72,6 +72,10 @@
         <input type="checkbox" id="s-anchor">
       </label>
       <label class="s-row">
+        <span>Fixed focus point</span>
+        <input type="checkbox" id="s-pin-words">
+      </label>
+      <label class="s-row">
         <span>Show progress bar</span>
         <input type="checkbox" id="s-show-progress">
       </label>
@@ -115,6 +119,13 @@
         <span>Skip formatting</span>
         <input type="checkbox" id="s-skip-format">
       </label>
+      <div class="s-section">Natural pacing (punctuation &amp; line pauses)</div>
+      <div class="s-speed">
+        <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="0"><span>Off</span></label>
+        <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="0.5"><span>Light</span></label>
+        <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="1"><span>Normal</span></label>
+        <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="1.5"><span>Strong</span></label>
+      </div>
       <div class="s-section">Minimum word display time</div>
       <div class="s-speed">
         <label class="s-speed-opt"><input type="radio" name="minWord" value="0"><span>Off</span></label>
@@ -129,7 +140,7 @@
           <input type="checkbox" id="s-hard-mode">
         </label>
         <div class="s-hardmode-desc">
-          900 WPM · no pauses · no effects · no formatting<br>
+          900 WPM · no pauses · no natural pacing · no effects · no formatting<br>
           choice loop ×2 · 6s choice label timer
         </div>
       </div>
@@ -219,6 +230,7 @@
     function syncPanelToSettings(s) {
       document.getElementById('s-light-mode').checked    = !s.darkMode;
       document.getElementById('s-anchor').checked        = s.anchorLetter;
+      document.getElementById('s-pin-words').checked     = !!s.pinWords;
       document.getElementById('s-lock-speed').checked    = s.lockSpeed;
       document.getElementById('s-no-pauses').checked     = s.noPauses;
       document.getElementById('s-skip-effects').checked  = s.skipEffects;
@@ -230,6 +242,11 @@
       const textSizeVal = s.textSize || 'medium';
       document.querySelectorAll('input[name="textSize"]').forEach(r => {
         r.checked = r.value === textSizeVal;
+      });
+
+      const pauseVal = String(s.pauseIntensity ?? 1);
+      document.querySelectorAll('input[name="pauseIntensity"]').forEach(r => {
+        r.checked = r.value === pauseVal;
       });
 
       const minWordVal = String(s.minWordMs || 0);
@@ -261,6 +278,8 @@
       return {
         darkMode:       !document.getElementById('s-light-mode').checked,
         anchorLetter:   document.getElementById('s-anchor').checked,
+        pinWords:       document.getElementById('s-pin-words').checked,
+        pauseIntensity: Number(document.querySelector('input[name="pauseIntensity"]:checked')?.value ?? 1),
         startingSpeed:  speedEl ? Number(speedEl.value) : engine.settings.startingSpeed,
         lockSpeed:      document.getElementById('s-lock-speed').checked,
         noPauses:       document.getElementById('s-no-pauses').checked,
@@ -287,7 +306,7 @@
       onSettingChange();
     });
 
-    ['s-light-mode', 's-anchor', 's-lock-speed', 's-no-pauses',
+    ['s-light-mode', 's-anchor', 's-pin-words', 's-lock-speed', 's-no-pauses',
      's-skip-effects', 's-skip-format', 's-show-progress', 's-high-contrast'].forEach(id => {
       document.getElementById(id).addEventListener('change', onSettingChange);
     });
@@ -297,6 +316,10 @@
     });
 
     document.querySelectorAll('input[name="minWord"]').forEach(r => {
+      r.addEventListener('change', onSettingChange);
+    });
+
+    document.querySelectorAll('input[name="pauseIntensity"]').forEach(r => {
       r.addEventListener('change', onSettingChange);
     });
 
