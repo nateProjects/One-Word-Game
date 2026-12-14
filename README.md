@@ -85,9 +85,11 @@ fonts/              — Courier Prime and Space Mono (woff2) with their OFL lice
 icons/              — App icons, Apple touch icon and favicon
 docs/demo.gif       — Demo of the reading view (used in this README)
 tests/              — Unit tests for rsvp-core.js (node --test tests/*.test.js)
+tools/              — Developer tools: story simulator, parse snapshots, browser smoke test
 .github/workflows/  — Runs the tests on every push and pull request
 CHANGELOG.md        — Feature status and version history
 TESTING.md          — Things still to check on real devices
+CLAUDE.md           — Working rules for AI coding sessions on this repo
 LICENSE             — Apache License 2.0
 test-game.html      — Legacy single-file version (v1.0, kept for reference)
 ```
@@ -110,6 +112,8 @@ node --test tests/*.test.js
 ```
 
 There's nothing to install. The tests also parse every bundled story and check each choice leads to a passage that exists. GitHub Actions runs them on every push and pull request.
+
+For checks beyond the unit tests (playing a story thousands of times, comparing parses before and after a change, and a smoke test in headless Chrome), see [tools/README.md](tools/README.md).
 
 ---
 
