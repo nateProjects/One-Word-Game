@@ -22,6 +22,11 @@ body {
   color: var(--text);
   font-family: 'Courier Prime', monospace;
   min-height: 100vh;
+  min-height: 100dvh;   /* follows mobile browser bars showing/hiding */
+  /* Keep content clear of the notch, rounded corners and home indicator
+     (needs viewport-fit=cover in the viewport meta tag) */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -354,8 +359,8 @@ body.no-progress #progress-bar { visibility: hidden; }
 /* Notification */
 #notification {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  top: calc(20px + env(safe-area-inset-top));
+  right: calc(20px + env(safe-area-inset-right));
   font-family: 'Space Mono', monospace;
   font-size: 11px;
   background: var(--surface);
@@ -441,8 +446,8 @@ body.no-progress #progress-bar { visibility: hidden; }
   letter-spacing: 0.05em;
   pointer-events: none;
 }
-#corner-tl { top: 16px; left: 20px; }
-#corner-br { bottom: 16px; right: 20px; }
+#corner-tl { top: calc(16px + env(safe-area-inset-top)); left: calc(20px + env(safe-area-inset-left)); }
+#corner-br { bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(20px + env(safe-area-inset-right)); }
 
 /* ─── Light mode ─────────────────────────────── */
 body.light-mode {
@@ -530,6 +535,8 @@ body.light-mode::before { opacity: 0; }
   z-index: 200;
   align-items: center;
   justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 #settings-overlay.open { display: flex; }
 
@@ -538,6 +545,7 @@ body.light-mode::before { opacity: 0; }
   border: 1px solid var(--border);
   width: min(420px, 92vw);
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   font-family: 'Space Mono', monospace;
   font-size: 11px;
