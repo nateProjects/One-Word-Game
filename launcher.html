@@ -147,7 +147,7 @@
       <output id="l-speed-value" for="l-speed">300 WPM</output>
     </div>
   </div>
-  <div id="launcher-speed-note" hidden>Hard mode is on: every story plays at 900 WPM.</div>
+  <div id="launcher-speed-note" hidden>Difficulty is Hard: every story plays at 900 WPM.</div>
   <div id="story-list"></div>
 </div>
 
@@ -170,7 +170,7 @@
   speedSlider.addEventListener('change', () => {
     saveSettingsPatch({ startingSpeed: clampReadingSpeed(speedSlider.value) });
   });
-  if (savedNow.hardMode) {
+  if (savedNow.difficulty === 'hard') {
     speedSlider.disabled = true;
     document.getElementById('launcher-speed').style.opacity = '0.35';
     document.getElementById('launcher-speed-note').hidden = false;

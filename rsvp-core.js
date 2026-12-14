@@ -1,7 +1,7 @@
 // RSVP Story Engine: pure core
 // Everything that doesn't touch the page: the story parser, focus letter and
-// word splitting, pacing, word timing, speed scaling, stats maths and the
-// {set:} / {if:} / {{var}} logic. Loaded as a plain script by the pages and
+// word splitting, pacing, word timing, speed scaling, stats maths, difficulty,
+// word grouping and the {set:} / {if:} / {{var}} logic. Loaded as a plain script by the pages and
 // the service worker, and with require() by the Node tests (see tests/).
 
 // Natural pacing: how much longer a word stays up, at pauseIntensity 1.
@@ -32,6 +32,12 @@ const READING_MAX = 1000;
 const SPEED_MIN  = 100;           // effective per-passage range
 const SPEED_MAX  = 1500;
 const HARD_MODE_WPM = 900;
+
+// Difficulty ladder. Easy turns on context words and strong natural pacing;
+// Hard is fixed speed with no help. Words per step goes up to MAX_WORDS_PER_STEP.
+const DIFFICULTIES = ['easy', 'normal', 'hard'];
+const EASY_PAUSE_INTENSITY = 1.5;
+const MAX_WORDS_PER_STEP = 3;
 
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
@@ -166,6 +172,90 @@ function pauseMultiplier(plainText, lineEnd = false, paragraphEnd = false, inten
 // Soft start multiplier for the nth word (0-based) after an interruption.
 function softStartFactor(step) {
   return SOFT_START_FACTORS[step] ?? 1;
+}
+
+// ── Difficulty, words per step, context words ─
+
+// What the reader's settings add up to. difficulty wins; older saves with
+// only hardMode still work. Context words show only with one word per step.
+function readingMode(settings = {}) {
+  const difficulty = DIFFICULTIES.includes(settings.difficulty)
+    ? settings.difficulty
+    : (settings.hardMode ? 'hard' : 'normal');
+  const hard = difficulty === 'hard';
+  const easy = difficulty === 'easy';
+  const wordsPerStep = hard ? 1 : clamp(Math.round(Number(settings.wordsPerStep) || 1), 1, MAX_WORDS_PER_STEP);
+  return {
+    difficulty, hard, easy, wordsPerStep,
+    pauseIntensity: hard ? 0 : easy ? EASY_PAUSE_INTENSITY : Number(settings.pauseIntensity ?? 1),
+    contextWords: !hard && wordsPerStep === 1 && (easy || !!settings.contextWords),
+  };
+}
+
+// Words with a text effect (flash, spelled out, ^^speed^^) are always shown alone.
+function hasEffect(token) {
+  return !!(token.flash || token.spelled || token.wpmBoost);
+}
+
+// How many words, from words[start], to show together as one step. A phrase
+// runs to the next sentence or clause punctuation (so the pause falls at the
+// end of a group), the end of the line, or an effect word, which always gets
+// a step of its own. Each phrase is split into as few groups of up to size
+// as possible, as evenly as possible: 4 words at size 3 go 2 + 2, not 3 + 1.
+// effects: false when effects are skipped, so effect words group like any other.
+function chunkLength(words, start, size, { effects = true } = {}) {
+  if (size <= 1) return 1;
+  let phrase = 0;
+  for (let i = start; i < words.length; i++) {
+    if (effects && hasEffect(words[i])) break;
+    phrase++;
+    const plain = words[i].rawText || '';
+    if (SENTENCE_END_RE.test(plain) || CLAUSE_END_RE.test(plain)) break;
+  }
+  if (phrase === 0) return 1;                        // an effect word: alone
+  return Math.ceil(phrase / Math.ceil(phrase / size));
+}
+
+// A whole line split into steps (arrays of tokens), as the engine would show it.
+function chunkLine(words, size, options) {
+  const steps = [];
+  for (let i = 0; i < words.length; ) {
+    const n = chunkLength(words, i, size, options);
+    steps.push(words.slice(i, i + n));
+    i += n;
+  }
+  return steps;
+}
+
+// Display time for several words shown together: the sum of their one-at-a-
+// time beats and long-word bonuses, times the multiplier, so WPM keeps its
+// meaning. For a single word this equals wordDelayMs().
+function chunkDelayMs(wpm, texts, multiplier = 1, minWordMs = 0) {
+  const base = Math.round(60000 / wpm);
+  const total = texts.reduce((sum, text) => {
+    const len = text ? text.length : 5;
+    return sum + base + Math.max(0, (len - 5) * 8);
+  }, 0);
+  const raw = Math.round(total * multiplier);
+  return minWordMs ? Math.max(minWordMs * texts.length, raw) : raw;
+}
+
+// The words either side of segments[segIndex].words[wordIndex], for context
+// words. Crosses line breaks but stops at anything that isn't plain words
+// ({set:}, {if:}, pauses, choices...), so it never shows text from a branch
+// that might not happen or a {{var}} before it changes. null where none.
+function neighbourWords(segments, segIndex, wordIndex) {
+  const find = (s, w, step) => {
+    while (segments[s] && segments[s].type === 'words') {
+      const words = segments[s].words;
+      if (w >= 0 && w < words.length) return words[w];
+      s += step;
+      if (!segments[s] || segments[s].type !== 'words') break;
+      w = step > 0 ? 0 : segments[s].words.length - 1;
+    }
+    return null;
+  };
+  return { prev: find(segIndex, wordIndex - 1, -1), next: find(segIndex, wordIndex + 1, 1) };
 }
 
 // ── Variables: {set:}, {if:}, {{var}} ─────────
@@ -457,9 +547,11 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     PAUSE_FACTORS, SOFT_START_FACTORS, PASSAGE_BASE_WPM, SPEED_STEP,
     READING_MIN, READING_MAX, SPEED_MIN, SPEED_MAX, HARD_MODE_WPM,
+    DIFFICULTIES, EASY_PAUSE_INTENSITY, MAX_WORDS_PER_STEP,
     clamp, formatDuration, effectiveWpm, htmlToPlain, focusIndex, splitHtmlAt,
     readingSpeedOf, clampReadingSpeed, passageWpm, nextReadingSpeed,
     wordDelayMs, pauseMultiplier, softStartFactor,
+    readingMode, hasEffect, chunkLength, chunkLine, chunkDelayMs, neighbourWords,
     resolveRhs, evalSet, evalCondition, resolveVars,
     RSVPParser,
   };

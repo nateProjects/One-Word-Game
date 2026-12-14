@@ -216,6 +216,8 @@ Open the settings panel with ⚙ in the game header. Settings are saved in the b
 | Text size | M | S / M / L word size |
 | Reading speed | 300 | Your baseline WPM (100–1000); passage speeds scale with it. Also on the story list |
 | Lock | Off | Ignore each passage's `{speed:}` and read everything at exactly your reading speed |
+| Words per step | 1 | Show 1, 2 or 3 words at a time (see [Difficulty](#difficulty-easy-normal-hard)) |
+| Context words | Off | Faded previous and next word either side of the current one (1 word per step only) |
 | Soft start | On | Ease in after pauses (see [Soft start](#focus-point-and-natural-pacing)) |
 | Show reading stats at the end | On | Show the `{stats}` card |
 | No passage pauses | Off | Skip `___` pause points |
@@ -223,7 +225,7 @@ Open the settings panel with ⚙ in the game header. Settings are saved in the b
 | Skip formatting | Off | Plain text, no bold/italic/highlight |
 | Natural pacing | Normal | Off / Light / Normal / Strong extra time at punctuation and paragraph ends |
 | Minimum word display time | Off | Never show a word for less than 80 / 100 / 120 ms |
-| Hard mode | Off | See [Hard Mode](#hard-mode) |
+| Difficulty | Normal | Easy / Normal / Hard, see [Difficulty](#difficulty-easy-normal-hard) |
 
 Live speed changes (↑/↓, swipe, ▲/▼) change your reading speed and are saved too. Animations also switch off automatically when the device's *reduce motion* setting is on.
 
@@ -266,18 +268,30 @@ See `story-telltale.js` for a full worked example using *The Tell-Tale Heart* by
 
 ---
 
-## Hard Mode
+## Difficulty: Easy, Normal, Hard
 
-Hard mode strips the reading experience down to its most demanding form. Turn it on in the settings panel (⚙ → *Hard mode*). While it's on, the settings it overrides are greyed out.
+Pick a difficulty at the bottom of the settings panel. Normal uses your settings as you've set them. Easy and Hard override a few, and the settings they override are greyed out.
 
-| Setting | Normal | Hard mode |
-|---------|--------|-----------|
+### Easy and its helpers
+
+Easy turns on **context words** and **strong natural pacing**. Everything else (speed, words per step, effects) stays as you set it.
+
+- **Context words** show the previous and next word small and faded either side of the current word, so it's easier to keep your place. They cross line breaks, but never look past a `{set:}`, `{if:}`, pause or choice, so they can't give away a branch or a `{{variable}}` before it changes. They only show with one word per step.
+- **Words per step** (2 or 3) shows short phrases together, centred, with no focus letter. A group never runs past sentence or clause punctuation, so the pause falls at the end of a phrase, and each phrase is split as evenly as it can be (*What do / you do?* rather than *What do you / do?*). Spelled-out, flash and `^^speed^^` words still get a step of their own. WPM keeps its meaning: a group stays up as long as its words would one at a time, and the reading stats count every word.
+
+Both helpers also work on Normal.
+
+### Hard
+
+| Setting | Normal | Hard |
+|---------|--------|------|
 | Speed | Your reading speed, with passages scaled | Fixed 900 WPM, always |
 | Text effects | Bold, italic, highlight, underline, etc. | Plain text only |
 | Spell-out `!!word!!` | Letter-by-letter animation | Shown as regular word |
 | Speed boost `^^word^^` | Adds WPM | Ignored |
 | Natural pacing | Per setting | Off |
 | Soft start | Per setting | Off |
+| Words per step, context words | Per setting | One word at a time, no context words |
 | Live speed changes (↑/↓, swipe, ▲/▼) | Change your reading speed | Disabled |
 | Countdown `##countdown##` | Plays sequence | Skipped |
 | Pause points `___` | Waits for click/space | Skipped — flows through |
@@ -447,6 +461,8 @@ ___
 | First-time gesture hint on touch screens | ✅ Complete |
 | Landscape layout on phones | ✅ Complete |
 | Unit tests for timing, speed and parsing (run in CI) | ✅ Complete |
+| Difficulty ladder: Easy / Normal / Hard | ✅ Complete |
+| Words per step (1–3) and context words | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -455,6 +471,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.7.0 | Difficulty: Easy / Normal / Hard replaces the Hard mode switch, and a saved Hard mode carries over. Easy turns on context words and strong natural pacing. New settings, usable on Normal too: *Words per step* (1–3 words shown together, centred, grouped at punctuation and balanced within each phrase) and *Context words* (faded previous and next word). Normal plays exactly as before. |
 | v2.6.0 | No change to how anything plays. The parser, focus letter, pacing, word timing, speed scaling, stats maths and variables move out of `engine.js` into `rsvp-core.js`, which never touches the page, and get unit tests (`node --test tests/*.test.js`) that run on GitHub Actions. The speed constants that were duplicated in `settings-store.js` now come from the core. Checked against the old engine word for word across all three stories. |
 | v2.5.0 | Reading speed reworked: one baseline speed, set on the story list (new slider), in settings (slider, 100–1000 WPM) or live with ↑/↓, swipes and ▲/▼. Passages without `{speed:}` play at exactly that speed, and passages with one scale in proportion. This replaces the v2.2 offset, which is converted automatically, and fixes the old *Reading speed* setting only working when locked. Lock now also accepts ↑/↓. Theme: System / Dark / Light, defaulting to System, which follows the device's light/dark setting live. Reduced motion: animations switch off when the device asks for it, with a steady dim instead of a pulse while paused. Touch screens: a first-time gesture hint on the start screen, prompts that say "tap", and no keyboard tips. Landscape: tighter spacing on short screens so the start screen, three-answer questions and the stats card fit, scrolling if needed. Hard mode now greys out only the settings it overrides. The focus guide ticks no longer show while choices are on screen. Shared `settings-store.js`. |
 | v2.4.0 | Installable web app: `manifest.webmanifest`, icons (including a maskable icon and Apple touch icon), theme colour that follows the in-app theme, and iOS home-screen tags. Offline: Courier Prime and Space Mono are bundled locally instead of loaded from Google Fonts, and a service worker (`sw.js`) caches the app, fonts and all stories, network-first so edits show up when online. Back button: closes the settings panel first, then returns to the story list; a story opened directly gets the story list placed behind it. Opening settings pauses reading; Esc closes settings. No iOS copy/look-up callout on long-press of the word or controls. |

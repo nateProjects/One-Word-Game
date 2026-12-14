@@ -11,6 +11,7 @@ const {
   formatDuration, effectiveWpm, htmlToPlain, focusIndex, splitHtmlAt,
   readingSpeedOf, clampReadingSpeed, passageWpm, nextReadingSpeed,
   wordDelayMs, pauseMultiplier, softStartFactor,
+  readingMode, chunkLength, chunkLine, chunkDelayMs, neighbourWords,
   resolveRhs, evalSet, evalCondition, resolveVars, RSVPParser,
 } = core;
 
@@ -120,6 +121,78 @@ test('nextReadingSpeed steps by 25 and stops at the ends', () => {
   assert.equal(nextReadingSpeed(300, -1), 275);
   assert.equal(nextReadingSpeed(1000, 1), 1000);
   assert.equal(nextReadingSpeed(100, -1), 100);
+});
+
+// ── Difficulty, words per step, context words ─
+
+test('readingMode: Normal uses your settings', () => {
+  const m = readingMode({ difficulty: 'normal', pauseIntensity: 0.5, wordsPerStep: 2, contextWords: true });
+  assert.equal(m.pauseIntensity, 0.5);
+  assert.equal(m.wordsPerStep, 2);
+  assert.equal(m.contextWords, false);   // context words need one word per step
+  assert.equal(readingMode({ contextWords: true }).contextWords, true);
+});
+
+test('readingMode: Easy forces context words and strong pacing', () => {
+  const m = readingMode({ difficulty: 'easy', pauseIntensity: 0, contextWords: false });
+  assert.equal(m.easy, true);
+  assert.equal(m.pauseIntensity, 1.5);
+  assert.equal(m.contextWords, true);
+  assert.equal(readingMode({ difficulty: 'easy', wordsPerStep: 3 }).contextWords, false);
+});
+
+test('readingMode: Hard turns everything off; old hardMode saves still count', () => {
+  const m = readingMode({ difficulty: 'hard', wordsPerStep: 3, contextWords: true, pauseIntensity: 1.5 });
+  assert.deepEqual([m.hard, m.wordsPerStep, m.contextWords, m.pauseIntensity], [true, 1, false, 0]);
+  assert.equal(readingMode({ hardMode: true }).difficulty, 'hard');
+  assert.equal(readingMode({ hardMode: true, difficulty: 'easy' }).difficulty, 'easy');
+  assert.equal(readingMode({ difficulty: 'silly' }).difficulty, 'normal');
+  assert.equal(readingMode({ wordsPerStep: 9 }).wordsPerStep, 3);
+});
+
+const tok = (rawText, extra = {}) => ({ html: rawText, rawText, ...extra });
+const texts = steps => steps.map(step => step.map(t => t.rawText).join(' '));
+
+test('chunkLine groups words, ending a group at punctuation', () => {
+  const line = 'The path splits in two, and the left way is dark.'.split(' ').map(w => tok(w));
+  assert.deepEqual(texts(chunkLine(line, 1)), line.map(t => t.rawText));
+  assert.deepEqual(texts(chunkLine(line, 2)),
+    ['The path', 'splits in', 'two,', 'and the', 'left way', 'is dark.']);
+  assert.deepEqual(texts(chunkLine(line, 3)),
+    ['The path splits', 'in two,', 'and the left', 'way is dark.']);
+});
+
+test('chunkLine splits a phrase evenly rather than leaving one word over', () => {
+  const words = text => text.split(' ').map(w => tok(w));
+  assert.deepEqual(texts(chunkLine(words('What do you do?'), 3)), ['What do', 'you do?']);
+  assert.deepEqual(texts(chunkLine(words('sound of running water.'), 3)), ['sound of', 'running water.']);
+  assert.deepEqual(texts(chunkLine(words('a b c d e f g'), 3)), ['a b c', 'd e', 'f g']);
+});
+
+test('chunkLine keeps effect words alone, unless effects are skipped', () => {
+  const line = [tok('it'), tok('grows'), tok('louder', { wpmBoost: 50 }), tok('and'), tok('BANG', { flash: true }), tok('now')];
+  assert.deepEqual(texts(chunkLine(line, 3)), ['it grows', 'louder', 'and', 'BANG', 'now']);
+  assert.deepEqual(texts(chunkLine(line, 3, { effects: false })), ['it grows louder', 'and BANG now']);
+});
+
+test('chunkDelayMs adds up the words, and matches wordDelayMs for one', () => {
+  for (const [wpm, text, m, min] of [[300, 'cat', 1, 0], [450, 'wonderful', 1.6, 0], [900, 'a', 2.2, 120]]) {
+    assert.equal(chunkDelayMs(wpm, [text], m, min), wordDelayMs(wpm, text, m, min));
+  }
+  assert.equal(chunkDelayMs(300, ['the', 'dark'], 1), 400);
+  assert.equal(chunkDelayMs(300, ['the', 'wonderful'], 1), 432);
+  assert.equal(chunkDelayMs(900, ['a', 'b', 'c'], 1, 120), 360);   // floor is per word
+});
+
+test('neighbourWords crosses lines but stops at anything else', () => {
+  const words = (...ws) => ({ type: 'words', words: ws.map(w => tok(w)) });
+  const segs = [words('one', 'two'), words('three'), { type: 'set', expr: 'x = 1' }, words('four', 'five')];
+  const at = (s, w) => { const { prev, next } = neighbourWords(segs, s, w); return [prev?.rawText ?? null, next?.rawText ?? null]; };
+  assert.deepEqual(at(0, 0), [null, 'two']);
+  assert.deepEqual(at(0, 1), ['one', 'three']);    // across a line break
+  assert.deepEqual(at(1, 0), ['two', null]);       // stops before {set:}
+  assert.deepEqual(at(3, 0), [null, 'five']);      // and after it
+  assert.deepEqual(at(3, 1), ['four', null]);
 });
 
 // ── Stats ────────────────────────────────────
