@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.7.0
+// Version 2.7.1
 
-const ENGINE_VERSION = '2.7.0';
+const ENGINE_VERSION = '2.7.1';
 
 const SETTINGS_DEFAULTS = {
   theme:          'system',   // 'system' | 'dark' | 'light'
@@ -274,7 +274,8 @@ class RSVPEngine {
     this.instructionsEl.innerHTML = '';
     this.countdownEl.style.display = 'none';
 
-    this.passageNameEl.textContent = name;
+    // Header label: the passage's {place: ...} if it has one, else its name
+    this.passageNameEl.textContent = this.currentPassage.settings.place || name;
 
     if (typeof this.settings.onPassageLoad === 'function') {
       this.settings.onPassageLoad(name, { ...this.vars }, this.getStats());

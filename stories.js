@@ -20,4 +20,10 @@ const STORY_MANIFEST = [
     tagline: 'A chance encounter on the old road. Fight or fall.',
     meta:    'Short · Combat demo · Rock-paper-scissors mechanic',
   },
+  {
+    id:      'lantern',
+    title:   'The Lantern Deep',
+    tagline: 'Three things left under the fell. One lantern. The tide is coming.',
+    meta:    'Choice game · ~8 min · Inventory, oil and tide',
+  },
 ];
