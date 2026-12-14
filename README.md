@@ -67,7 +67,9 @@ Online, the service worker always fetches the latest files first, so edits show 
 launcher.html       — Story selection screen (start here)
 index.html          — Game shell — loaded by launcher with ?story=<id>
 style.css           — All visual styling
-engine.js           — RSVPParser and RSVPEngine classes (versioned)
+rsvp-core.js        — Pure logic, no page access: story parser, focus letter, pacing,
+                      word timing, speed scaling, stats maths, variables
+engine.js           — RSVPEngine: drives the page using rsvp-core.js (versioned)
 stories.js          — Story manifest (list of available stories)
 settings-store.js   — Shared settings storage and theme handling (launcher + game)
 story-forest.js     — Example story: The Forest Path
@@ -78,6 +80,8 @@ sw.js               — Service worker: offline caching
 fonts/              — Courier Prime and Space Mono (woff2) with their OFL licences
 icons/              — App icons, Apple touch icon and favicon
 docs/demo.gif       — Demo of the reading view (used in this README)
+tests/              — Unit tests for rsvp-core.js (node --test tests/*.test.js)
+.github/workflows/  — Runs the tests on every push and pull request
 LICENSE             — Apache License 2.0
 test-game.html      — Legacy single-file version (v1.0, kept for reference)
 ```
@@ -90,6 +94,16 @@ Open `launcher.html` to pick a story. To add a new story, create `story-<id>.js`
 index.html?story=forest
 index.html?story=telltale
 ```
+
+### Tests
+
+The timing, speed and story-parsing logic lives in `rsvp-core.js`, which has no page access, so it can be tested without a browser. With Node 18 or later:
+
+```
+node --test tests/*.test.js
+```
+
+There's nothing to install. The tests also parse every bundled story and check each choice leads to a passage that exists. GitHub Actions runs them on every push and pull request.
 
 ---
 
@@ -432,6 +446,7 @@ ___
 | Reading speed on the story list; passage speeds scale with it | ✅ Complete |
 | First-time gesture hint on touch screens | ✅ Complete |
 | Landscape layout on phones | ✅ Complete |
+| Unit tests for timing, speed and parsing (run in CI) | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -440,6 +455,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.6.0 | No change to how anything plays. The parser, focus letter, pacing, word timing, speed scaling, stats maths and variables move out of `engine.js` into `rsvp-core.js`, which never touches the page, and get unit tests (`node --test tests/*.test.js`) that run on GitHub Actions. The speed constants that were duplicated in `settings-store.js` now come from the core. Checked against the old engine word for word across all three stories. |
 | v2.5.0 | Reading speed reworked: one baseline speed, set on the story list (new slider), in settings (slider, 100–1000 WPM) or live with ↑/↓, swipes and ▲/▼. Passages without `{speed:}` play at exactly that speed, and passages with one scale in proportion. This replaces the v2.2 offset, which is converted automatically, and fixes the old *Reading speed* setting only working when locked. Lock now also accepts ↑/↓. Theme: System / Dark / Light, defaulting to System, which follows the device's light/dark setting live. Reduced motion: animations switch off when the device asks for it, with a steady dim instead of a pulse while paused. Touch screens: a first-time gesture hint on the start screen, prompts that say "tap", and no keyboard tips. Landscape: tighter spacing on short screens so the start screen, three-answer questions and the stats card fit, scrolling if needed. Hard mode now greys out only the settings it overrides. The focus guide ticks no longer show while choices are on screen. Shared `settings-store.js`. |
 | v2.4.0 | Installable web app: `manifest.webmanifest`, icons (including a maskable icon and Apple touch icon), theme colour that follows the in-app theme, and iOS home-screen tags. Offline: Courier Prime and Space Mono are bundled locally instead of loaded from Google Fonts, and a service worker (`sw.js`) caches the app, fonts and all stories, network-first so edits show up when online. Back button: closes the settings panel first, then returns to the story list; a story opened directly gets the story list placed behind it. Opening settings pauses reading; Esc closes settings. No iOS copy/look-up callout on long-press of the word or controls. |
 | v2.3.0 | Phone basics: the story pauses when the app is backgrounded or closed (`visibilitychange` / `pagehide`), and choice timers, rotating choices, countdowns and RSVP choices hold while hidden. The screen is kept awake while words are flowing (Screen Wake Lock API), released at pauses, choices and endings. Layout uses `100dvh` so it follows mobile browser bars, and safe-area padding (`viewport-fit=cover`) keeps content clear of notches and the home indicator. The launcher's story list now scrolls when it's taller than the screen. Tapping the word area during button choices no longer shows a "paused" hint. |
