@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.8.0
+// Version 2.9.0
 
-const ENGINE_VERSION = '2.8.0';
+const ENGINE_VERSION = '2.9.0';
 
 const SETTINGS_DEFAULTS = {
   theme:          'system',   // 'system' | 'dark' | 'light'
@@ -48,6 +48,7 @@ class RSVPEngine {
     this.passages = parsed.passages;
     this.firstPassage = Object.keys(this.passages)[0] || null;
     this.contents = storyContents(this.passages);   // chapters, for the contents panel
+    this.quizTotal = countQuizzes(this.passages);
 
     this.currentPassage = null;
     this.segIndex = 0;
@@ -259,8 +260,12 @@ class RSVPEngine {
     this.wordEl.classList.remove('paused', 'rsvp-choice');
     this.wordStageEl.style.display = 'flex';
 
-    // Back at the first passage (fresh start or "play again"): stats restart
-    if (name === this.firstPassage) this.resetStats();
+    // Back at the first passage (fresh start or "play again"): stats and
+    // quiz answers restart
+    if (name === this.firstPassage) {
+      this.resetStats();
+      this.vars.quiz_answers = {};
+    }
 
     this.currentPassage = passage;
     this.currentPassageName = name;
@@ -270,6 +275,7 @@ class RSVPEngine {
     this.refreshSpeed();
     this.currentSegments = structuredClone(passage.segments);
     this.vars[QUIZ_VAR] = this.settings.quizMode !== false;   // fresh on every passage
+    this.syncQuizVars();
 
     this.choicesEl.innerHTML = '';
     this.rotatingEl.style.display = 'none';
@@ -526,6 +532,36 @@ class RSVPEngine {
         } else {
           this.showChoices(seg);
         }
+        return;
+      }
+
+      if (seg.type === 'quiz') {
+        this.segIndex++;
+        this.updateProgress();
+        if (this.settings.quizMode !== false && seg.choices.length) {
+          // Question text, then the answers (a 'quiz-ask' step)
+          this.currentSegments.splice(this.segIndex, 0,
+            ...structuredClone(seg.question), { type: 'quiz-ask', quiz: seg });
+        }
+        this.processNext();
+        return;
+      }
+
+      if (seg.type === 'quiz-ask') {
+        this.segIndex++;
+        this.interruptReading();
+        this.askQuiz(seg.quiz);
+        return;
+      }
+
+      if (seg.type === 'quizscore') {
+        this.segIndex++;
+        const line = quizSummary(this.quizState(), this.settings.quizMode !== false);
+        if (line) {
+          const words = this.parser.tokeniseLine(line, this.currentPassage.settings);
+          this.currentSegments.splice(this.segIndex, 0, { type: 'words', words, paragraphEnd: true });
+        }
+        this.processNext();
         return;
       }
 
@@ -817,9 +853,14 @@ class RSVPEngine {
     advance();
   }
 
-  showChoices(seg) {
+  // onPick(choice): what a choice does; by default, go to its passage.
+  showChoices(seg, onPick = null) {
     const { mode } = seg;
-    const timer = (this.settings.hardMode && mode === 'sequence') ? 6 : (seg.timer || 0);
+    const timer = seg.noTimer ? 0 : (this.settings.hardMode && mode === 'sequence') ? 6 : (seg.timer || 0);
+    const pick = c => {
+      this.choiceActive = false;
+      if (onPick) onPick(c); else this.loadPassage(c.dest);
+    };
     const choices = (seg.choices || []).filter(c => !c.condition || this.evalCondition(c.condition));
     if (!choices.length) {
       this.processNext();
@@ -845,7 +886,7 @@ class RSVPEngine {
           this.clearTimers();
           this.choicesEl.innerHTML = '';
           this.timerEl.textContent = '';
-          this.loadPassage(c.dest);
+          pick(c);
         });
         this.choicesEl.appendChild(btn);
       });
@@ -861,7 +902,7 @@ class RSVPEngine {
           this.clearTimers();
           this.rotatingEl.style.display = 'none';
           this.timerEl.textContent = '';
-          this.loadPassage(choices[idx].dest);
+          pick(choices[idx]);
         };
         this.rotatingWordEl.onclick = selectCurrent;
         this.rotatingWordEl.ontouchend = e => { e.preventDefault(); selectCurrent(); };
@@ -889,10 +930,41 @@ class RSVPEngine {
           this.timerEl.classList.remove('urgent');
           this.choicesEl.innerHTML = '';
           this.rotatingEl.style.display = 'none';
-          this.loadPassage(choices[0].dest);
+          pick(choices[0]);
         }
       }, 1000);
     }
+  }
+
+  // ── Quizzes ─────────────────────────────────
+  // Answers live in vars.quiz_answers ({ quizId: true/false }, first answer
+  // only), so they're saved with the story. Stories can test quiz_score,
+  // quiz_asked, quiz_total and quiz_complete in {if:}.
+
+  quizState() {
+    return quizResult(this.vars.quiz_answers, this.quizTotal);
+  }
+
+  syncQuizVars() {
+    if (!this.vars.quiz_answers) this.vars.quiz_answers = {};
+    const { asked, score, total, complete } = this.quizState();
+    Object.assign(this.vars, { quiz_asked: asked, quiz_score: score, quiz_total: total, quiz_complete: complete });
+  }
+
+  // Answers in a random order (so the right one isn't always first), no timer.
+  askQuiz(quiz) {
+    const choices = quiz.choices.map(c => ({ ...c }));
+    for (let i = choices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [choices[i], choices[j]] = [choices[j], choices[i]];
+    }
+    this.showChoices({ mode: 'sequence', choices, noTimer: true }, choice => {
+      if (!(quiz.id in this.vars.quiz_answers)) this.vars.quiz_answers[quiz.id] = choice.correct;
+      this.syncQuizVars();
+      this.notify(choice.correct ? '✓ CORRECT' : '✗ NOT QUITE', 1400);
+      this.currentSegments.splice(this.segIndex, 0, ...structuredClone(quiz.feedback));
+      this.processNext();
+    });
   }
 
   // ── Variables & timing (wrappers over rsvp-core.js) ──

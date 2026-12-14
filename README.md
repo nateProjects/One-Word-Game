@@ -124,6 +124,8 @@ There's nothing to install. The tests also parse every bundled story and check e
 | `<<destination>>` | Jump to a named passage |
 | `%%comment%%` | Comment line, ignored during playback (any line starting with `%%`) |
 | `{stats}` | Show the reading stats card (words read, reading time, effective WPM); waits for click/spacebar |
+| `{quiz}` … `{/quiz}` | A comprehension question: question, `[answer]` lines with `{correct}` on the right one, optional `---` and feedback (see [Comprehension Questions](#comprehension-questions)) |
+| `{quizscore}` | The quiz score line, counting only questions answered; nothing in reading mode |
 
 ### Text Formatting
 
@@ -242,47 +244,41 @@ Live speed changes (↑/↓, swipe, ▲/▼) change your reading speed and are s
 
 ## Comprehension Questions
 
-Stories can include comprehension checks using the dedicated-passage pattern. The question appears as a choice block; a separate passage handles each outcome before rejoining the main narrative.
-
-**Reading mode.** Readers can turn questions off: the story card offers *Read* or *Read + quiz* (for stories marked `quiz: true` in `stories.js`), and settings has *Comprehension questions*. The engine sets the variable `quiz_mode` to true or false on every passage, so before each question, step around it when questions are off, and show the score only when they're on:
+Put each question in a `{quiz}` block where it should be asked, usually at the end of a chapter:
 
 ```
-{if: !quiz_mode}
+{quiz}
+___
+
+What **first** troubled the narrator about the old man?
+
+[His pale, filmed eye]{correct}
+[His rasping, hollow cough]
+[His cold and mocking laugh]
+---
+*The ==vulture eye== — pale blue, with a film over it.*
+{/quiz}
+
 <<chapter-2>>
+```
+
+- The lines before the answers are the question. A `___` at the start gives the reader a pause before it.
+- Each `[answer]` line is a choice; mark the right one (or several) with `{correct}`. Answers are shuffled each time, so the right one isn't always first.
+- Lines after `---` are feedback, shown after any answer. It's optional.
+- After answering, a ✓ *Correct* or ✗ *Not quite* toast shows. Only the first answer to each question counts, so going back to a chapter doesn't change the score. Quiz choices never have a timer, even in hard mode.
+
+**Score.** Put `{quizscore}` in the ending. It says *You scored 4 out of 5.*, or after jumping ahead with the contents *You answered 2 of the 5 questions, and got 2 right.*, and nothing at all in reading mode. For your own verdicts, these variables are kept up to date: `quiz_score`, `quiz_asked`, `quiz_total` and `quiz_complete` (every question answered). Answers start afresh when the story goes back to its first passage.
+
+```
+{quizscore}
+{if: quiz_complete}
+{if: quiz_score >= 4}
+==Sharp reader.==
 {/if}
-{choices}
-[What first troubled the narrator?]<<q1-prompt>>
-{/choices}
+{/if}
 ```
 
-```
-###q1-prompt###
-{speed: 320}
-
-What **first** troubled the narrator?
-
-{choices}
-[His pale, filmed eye]<<q1-correct>>
-[His rasping cough]<<q1-wrong>>
-[His mocking laugh]<<q1-wrong>>
-{/choices}
-
-###q1-correct###
-{set: score += 1}
-<<q1-feedback>>
-
-###q1-wrong###
-<<q1-feedback>>
-
-###q1-feedback###
-{speed: 300}
-
-The ==vulture eye== — pale blue, with a film over it.
-
-<<next-chapter>>
-```
-
-Track the score with `{set: score += 1}` in the correct-answer passage and show it with `{{score}}` (see [Variables and Scoring](#variables-and-scoring)).
+**Reading mode.** Readers can turn questions off: the story card offers *Read* or *Read + quiz* (for stories marked `quiz: true` in `stories.js`), and settings has *Comprehension questions*. In reading mode `{quiz}` blocks are skipped and `{quizscore}` says nothing. Anything else that should only happen in quiz mode can test `quiz_mode` with `{if: quiz_mode}`.
 
 See `story-telltale.js` for a full worked example using *The Tell-Tale Heart* by Edgar Allan Poe (public domain, 1843).
 

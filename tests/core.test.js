@@ -11,7 +11,7 @@ const {
   formatDuration, effectiveWpm, htmlToPlain, focusIndex, splitHtmlAt,
   readingSpeedOf, clampReadingSpeed, passageWpm, nextReadingSpeed,
   wordDelayMs, pauseMultiplier, softStartFactor,
-  QUIZ_VAR, storyContents,
+  QUIZ_VAR, storyContents, countQuizzes, quizResult, quizSummary,
   readingMode, chunkLength, chunkLine, chunkDelayMs, neighbourWords,
   resolveRhs, evalSet, evalCondition, resolveVars, RSVPParser,
 } = core;
@@ -338,22 +338,38 @@ test('chapters: names (quoted if they contain commas) and the contents list', ()
   assert.deepEqual(storyContents(new RSVPParser().parse('###a###\nhi').passages).chapters, []);
 });
 
-// Play a story to its end, always taking the first choice, with quiz_mode set
-// as the engine sets it. Returns the passages visited and the text shown.
-function walk(passages, quizMode, { start = Object.keys(passages)[0], vars = {} } = {}) {
+// Play a story to its end, taking the first choice, as the engine would:
+// quiz_mode and the quiz_* variables set, quizzes skipped in reading mode and
+// answered (right, unless rightAnswers is false) in quiz mode.
+function walk(passages, quizMode, { start = Object.keys(passages)[0], vars = {}, rightAnswers = true } = {}) {
   const visited = [];
   const text = [];
+  const total = countQuizzes(passages);
+  vars.quiz_answers = vars.quiz_answers || {};
+  const syncQuiz = () => {
+    const r = quizResult(vars.quiz_answers, total);
+    Object.assign(vars, { quiz_asked: r.asked, quiz_score: r.score, quiz_total: r.total, quiz_complete: r.complete });
+  };
+  const say = segs => segs.forEach(s => s.type === 'words' && text.push(resolveVars(vars, s.words.map(w => w.rawText).join(' '))));
   let name = start;
   for (let guard = 0; guard < 500; guard++) {
     visited.push(name);
     vars[QUIZ_VAR] = quizMode;
+    syncQuiz();
     const segs = structuredClone(passages[name].segments);
     let next = null;
     for (let i = 0; i < segs.length && !next; i++) {
       const seg = segs[i];
       if (seg.type === 'set') evalSet(vars, seg.expr);
-      if (seg.type === 'words') text.push(resolveVars(vars, seg.words.map(w => w.rawText).join(' ')));
+      if (seg.type === 'words') say([seg]);
       if (seg.type === 'if' && evalCondition(vars, seg.condition)) segs.splice(i + 1, 0, ...seg.segments);
+      if (seg.type === 'quiz' && quizMode) {
+        say(seg.question);
+        if (!(seg.id in vars.quiz_answers)) vars.quiz_answers[seg.id] = rightAnswers;
+        syncQuiz();
+        say(seg.feedback);
+      }
+      if (seg.type === 'quizscore') text.push(quizSummary(quizResult(vars.quiz_answers, total), quizMode));
       if (seg.type === 'jump') next = seg.dest;
       if (seg.type === 'choices') {
         if (seg.choices[0].dest === Object.keys(passages)[0]) return { visited, text: text.join(' ') };   // "Read again"
@@ -366,40 +382,58 @@ function walk(passages, quizMode, { start = Object.keys(passages)[0], vars = {} 
   throw new Error('story never ended');
 }
 
-test('The Tell-Tale Heart: reading mode skips every question, quiz mode asks them all', () => {
+function loadStory(file) {
   const ctx = {};
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'story-telltale.js'), 'utf8') + ';this.T = GAME_TEXT', ctx);
-  const { passages } = new RSVPParser().parse(ctx.T);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8') + ';this.T = GAME_TEXT', ctx);
+  return new RSVPParser().parse(ctx.T).passages;
+}
+
+test('{quiz} blocks: question, answers marked {correct}, feedback after ---', () => {
+  const { passages } = new RSVPParser().parse([
+    '###a###', 'Story text.', '{quiz}', '___', 'What **first**?', '[The eye]{correct}', '[A *cough*]', '---', 'It was the eye.', '{/quiz}', '{quizscore}',
+    '###b###', '{if: x}', '{quiz}', 'No feedback here?', '[Yes]{correct}', '[No]', '{/quiz}', '{/if}',
+  ].join('\n'));
+  const segs = passages.a.segments;
+  assert.deepEqual(segs.map(s => s.type), ['words', 'quiz', 'quizscore']);
+  const quiz = segs[1];
+  assert.equal(quiz.id, 'quiz-0');
+  assert.deepEqual(quiz.choices, [{ text: 'The eye', correct: true }, { text: 'A <em>cough</em>', correct: false }]);
+  assert.deepEqual(quiz.question.map(s => s.type), ['pause', 'words']);
+  assert.equal(quiz.feedback[0].words.map(w => w.rawText).join(' '), 'It was the eye.');
+  assert.equal(passages.b.segments[0].segments[0].id, 'quiz-1');
+  assert.deepEqual(passages.b.segments[0].segments[0].feedback, []);
+  assert.equal(countQuizzes(passages), 2);   // counts quizzes inside {if:} too
+});
+
+test('quiz score: first answers only, and the summary line', () => {
+  assert.deepEqual(quizResult({ 'quiz-0': true, 'quiz-1': false }, 5), { asked: 2, score: 1, total: 5, complete: false });
+  assert.equal(quizResult({ a: true, b: true }, 2).complete, true);
+  assert.equal(quizSummary(quizResult({ a: true, b: false, c: true, d: true, e: true }, 5)), 'You scored 4 out of 5.');
+  assert.equal(quizSummary(quizResult({ a: true, b: false }, 5)), 'You answered 2 of the 5 questions, and got 1 right.');
+  assert.equal(quizSummary(quizResult({}, 5)), '');                       // nothing answered
+  assert.equal(quizSummary(quizResult({ a: true }, 5), false), '');       // reading mode
+});
+
+test('The Tell-Tale Heart: reading mode skips every question, quiz mode asks them all', () => {
+  const passages = loadStory('story-telltale.js');
   assert.equal(storyContents(passages).chapters.length, 5);
+  assert.equal(countQuizzes(passages), 5);
 
   const reading = walk(passages, false);
   assert.deepEqual(reading.visited, ['intro', 'chapter-2', 'chapter-3', 'chapter-4', 'chapter-5', 'ending']);
-  assert.doesNotMatch(reading.text, /You scored|You answered \d|%%/);
+  assert.doesNotMatch(reading.text, /You scored|You answered \d|%%|troubled the narrator/);
 
   const quiz = walk(passages, true);
-  for (let q = 1; q <= 5; q++) assert.ok(quiz.visited.includes(`q${q}-prompt`), `quiz mode should ask question ${q}`);
-  assert.equal(quiz.visited.at(-1), 'ending');
-  assert.match(quiz.text, /You scored 5 out of 5\./);   // first choice is always the right answer
+  assert.match(quiz.text, /What first troubled the narrator/);
+  assert.match(quiz.text, /You scored 5 out of 5\. Sharp reader\./);
+  assert.match(walk(passages, true, { rightAnswers: false }).text, /You scored 0 out of 5\. The eye was watching\./);
 });
 
-test('The Tell-Tale Heart: the score only counts questions actually answered', () => {
-  const ctx = {};
-  vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'story-telltale.js'), 'utf8') + ';this.T = GAME_TEXT', ctx);
-  const { passages } = new RSVPParser().parse(ctx.T);
-
-  // Jumped to chapter 4 from the contents: questions 4 and 5 only
-  const jumped = walk(passages, true, { start: 'chapter-4' });
+test('The Tell-Tale Heart: jumping ahead counts only the questions answered, with no verdict', () => {
+  const jumped = walk(loadStory('story-telltale.js'), true, { start: 'chapter-4' });
   assert.match(jumped.text, /You answered 2 of the 5 questions, and got 2 right\./);
-  assert.doesNotMatch(jumped.text, /out of 5|%%/);
-
-  // Went back and answered question 1 again: the first answer stands
-  const vars = { score: 0, asked: 0 };
-  for (const p of ['q1-wrong', 'q1-correct']) for (const seg of passages[p].segments) {
-    if (seg.type === 'if' && evalCondition(vars, seg.condition)) seg.segments.forEach(x => x.type === 'set' && evalSet(vars, x.expr));
-  }
-  assert.deepEqual([vars.asked, vars.score], [1, 0]);
+  assert.doesNotMatch(jumped.text, /out of 5|Sharp reader|%%/);
 });
 
 test('every story in the manifest parses, and every choice and jump leads somewhere', () => {

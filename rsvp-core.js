@@ -283,6 +283,31 @@ function storyContents(passages) {
   return { chapters, chapterOf };
 }
 
+// ── Quizzes ──────────────────────────────────
+
+// Every {quiz} block in a story, including ones inside {if:} blocks.
+function countQuizzes(passages) {
+  const count = segs => segs.reduce((n, s) =>
+    n + (s.type === 'quiz' ? 1 : s.type === 'if' ? count(s.segments) : 0), 0);
+  return Object.values(passages).reduce((n, p) => n + count(p.segments), 0);
+}
+
+// answers: { quizId: true/false } for the questions answered so far (first
+// answer only). complete: every question in the story has been answered.
+function quizResult(answers = {}, total = 0) {
+  const values = Object.values(answers);
+  const asked = values.length;
+  return { asked, score: values.filter(Boolean).length, total, complete: total > 0 && asked >= total };
+}
+
+// What {quizscore} says: nothing in reading mode or if no questions were
+// answered; otherwise a score that only counts the questions answered.
+function quizSummary({ asked, score, total }, quizMode = true) {
+  if (!quizMode || !asked) return '';
+  if (asked >= total) return `You scored ${score} out of ${total}.`;
+  return `You answered ${asked} of the ${total} questions, and got ${score} right.`;
+}
+
 // ── Variables: {set:}, {if:}, {{var}} ─────────
 // random is injectable so tests can make random(...) deterministic.
 
@@ -358,6 +383,7 @@ const EFFECT_WORD_RE = /^([("'“‘\[]*)(!!|\?\?)(.+?)\2([.,;:!?…"'”’)\]�
 // ─────────────────────────────────────────────
 class RSVPParser {
   parse(text) {
+    this.quizCount = 0;   // quiz ids (quiz-0, quiz-1...) follow file order
     const lines = text.split('\n');
     const passages = {};
     let gameTitle = '';
@@ -415,9 +441,43 @@ class RSVPParser {
     while (i < lines.length) {
       const line = lines[i].trim();
 
-      // Skip settings block (but not {choices...}, {set...}, {if...} or {stats})
-      if (line.match(/^\{[^}]+\}$/) && !line.startsWith('{choices') && !line.startsWith('{set') && !line.startsWith('{if') && !line.startsWith('{/if') && line !== '{stats}') {
+      // Skip settings block (but not {choices...}, {set...}, {if...}, {quiz...} or {stats})
+      if (line.match(/^\{[^}]+\}$/) && !line.startsWith('{choices') && !line.startsWith('{set') && !line.startsWith('{if') && !line.startsWith('{/if') && !line.startsWith('{quiz') && line !== '{stats}') {
         i++; continue;
+      }
+
+      // Quiz score line {quizscore}: the engine fills in the text
+      if (line === '{quizscore}') {
+        passage.segments.push({ type: 'quizscore' });
+        i++; continue;
+      }
+
+      // Comprehension question {quiz} ... {/quiz}:
+      //   question text, then [answer] lines ([right answer]{correct}),
+      //   then optional --- and feedback shown after answering.
+      if (line === '{quiz}') {
+        const body = [];
+        i++;
+        while (i < lines.length && lines[i].trim() !== '{/quiz}') body.push(lines[i++]);
+        i++; // past {/quiz}
+        const split = body.findIndex(l => l.trim() === '---');
+        const askLines = split === -1 ? body : body.slice(0, split);
+        const feedbackLines = split === -1 ? [] : body.slice(split + 1);
+        const choices = [];
+        const questionLines = [];
+        for (const l of askLines) {
+          const m = l.trim().match(/^\[(.+?)\](\{correct\})?$/);
+          if (m) choices.push({ text: this.applyInlineFormatting(m[1]), correct: !!m[2] });
+          else questionLines.push(l);
+        }
+        passage.segments.push({
+          type: 'quiz',
+          id: `quiz-${this.quizCount++}`,
+          question: this.parsePassage(questionLines, passage.settings).segments,
+          choices,
+          feedback: this.parsePassage(feedbackLines, passage.settings).segments,
+        });
+        continue;
       }
 
       // Reading stats card {stats}
@@ -587,7 +647,7 @@ if (typeof module !== 'undefined' && module.exports) {
     clamp, formatDuration, effectiveWpm, htmlToPlain, focusIndex, splitHtmlAt,
     readingSpeedOf, clampReadingSpeed, passageWpm, nextReadingSpeed,
     wordDelayMs, pauseMultiplier, softStartFactor,
-    QUIZ_VAR, storyContents,
+    QUIZ_VAR, storyContents, countQuizzes, quizResult, quizSummary,
     readingMode, hasEffect, chunkLength, chunkLine, chunkDelayMs, neighbourWords,
     resolveRhs, evalSet, evalCondition, resolveVars,
     RSVPParser,

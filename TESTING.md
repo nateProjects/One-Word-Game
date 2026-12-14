@@ -78,3 +78,8 @@ Nothing should look or play differently. The logic moved into `rsvp-core.js`, an
 - [ ] **Contents on a phone.** Tap ☰: reading pauses, the chapter you're in is marked ▶, and each chapter shows its time at your speed. Jump ahead and back, try ◀ Previous / Next ▶, and check the back gesture closes the panel rather than leaving the story.
 - [ ] **Score after jumping.** In quiz mode, jump to *The Police* from the contents and finish: the ending should say *You answered 2 of the 5 questions, and got N right*, not *out of 5*. Going back and answering a question again keeps your first answer.
 - [ ] **Continue.** It should now say *from: The Police* (the chapter name) rather than an internal name like *q4-feedback*.
+
+## v2.9.0 — Quiz blocks
+
+- [ ] **Quiz feel.** In *Read + quiz*, each chapter ends with a pause, the question, then shuffled answers. Does the ✓/✗ toast read clearly, and is the feedback paced well? The questions now play at their chapter's speed rather than a fixed 320 WPM.
+- [ ] **Score lines.** Full read: *You scored N out of 5* plus a verdict. Jumped ahead: *You answered 2 of the 5 questions…* with no verdict. *Read*: no score.
