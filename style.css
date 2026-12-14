@@ -199,7 +199,15 @@ body.text-lg #word { --word-size: clamp(48px, 11vw, 96px); }
 /* Shrink-to-fit applies to every rendered word, pinned or not */
 #word.fit {
   font-size: min(var(--word-size), calc(98cqw / (var(--w-ch, 1) * 0.6)));
+  white-space: nowrap;   /* groups and context words shrink rather than wrap */
 }
+
+/* Context words: the previous and next word, small and faded either side.
+   Size must match CONTEXT_SCALE in engine.js, which sizes the word to fit. */
+#word .w-ctx      { font-size: 0.6em; opacity: 0.35; font-weight: 400; font-style: normal; }
+#word .w-ctx-prev { margin-right: 0.5em; }
+#word .w-ctx-next { margin-left: 0.5em; }
+body.high-contrast #word .w-ctx { opacity: 0.6; }
 
 #word.pinned {
   display: flex;

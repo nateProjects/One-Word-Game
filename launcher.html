@@ -147,10 +147,11 @@
       <output id="l-speed-value" for="l-speed">300 WPM</output>
     </div>
   </div>
-  <div id="launcher-speed-note" hidden>Hard mode is on: every story plays at 900 WPM.</div>
+  <div id="launcher-speed-note" hidden>Difficulty is Hard: every story plays at 900 WPM.</div>
   <div id="story-list"></div>
 </div>
 
+<script src="rsvp-core.js"></script>
 <script src="settings-store.js"></script>
 <script src="stories.js"></script>
 <script>
@@ -162,14 +163,14 @@
   const speedSlider = document.getElementById('l-speed');
   const speedValue  = document.getElementById('l-speed-value');
   const savedNow    = readSavedSettings();
-  speedSlider.value = clampReadingSpeed(savedNow.startingSpeed ?? DEFAULT_PASSAGE_SPEED);
+  speedSlider.value = clampReadingSpeed(savedNow.startingSpeed ?? PASSAGE_BASE_WPM);
   const showSpeed = () => { speedValue.textContent = `${speedSlider.value} WPM`; };
   showSpeed();
   speedSlider.addEventListener('input', showSpeed);
   speedSlider.addEventListener('change', () => {
     saveSettingsPatch({ startingSpeed: clampReadingSpeed(speedSlider.value) });
   });
-  if (savedNow.hardMode) {
+  if (savedNow.difficulty === 'hard') {
     speedSlider.disabled = true;
     document.getElementById('launcher-speed').style.opacity = '0.35';
     document.getElementById('launcher-speed-note').hidden = false;

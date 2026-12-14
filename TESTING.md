@@ -47,3 +47,19 @@ These need the site served over HTTPS (e.g. GitHub Pages) to test on a phone.
 - [ ] **Reduce motion.** Turn on the phone's *Reduce motion* (iOS: Accessibility → Motion; Android: Remove animations): no pause pulse, blinking or slide-ins. Pausing should still be obvious (the word dims).
 - [ ] **Gesture hint.** On a phone, the start screen should show "tap the word to pause / swipe ↑ ↓" for the first three story starts, and stop for good after you've swiped or used ▲/▼ once. To see it again: clear site data.
 - [ ] **Landscape on real phones.** Start screen (with Continue), reading, a three-answer question (*The Tell-Tale Heart* questions) and the stats card should all fit without scrolling on most phones. Only checked in Chrome's phone emulation (iPhone 14 and SE sizes).
+
+## v2.6.0 — Pure core and unit tests
+
+Nothing should look or play differently. The logic moved into `rsvp-core.js`, and the old and new engines produce the same output for every word in all three stories.
+
+- [ ] **Installed app updates cleanly.** After deploying, open the installed app online once, then offline: it should play as before. The new `rsvp-core.js` has to be in the offline cache; if it's missing, the story won't start and the console shows `passageWpm is not defined`.
+- [ ] **CI goes green.** The first push runs *Tests* in the repo's Actions tab.
+
+
+## v2.7.0 — Easy / Normal / Hard, words per step, context words
+
+- [ ] **Easy feel.** Play a story on Easy at your usual speed. Do the faded context words help you keep your place, or distract? Is 35% opacity and 60% size right (high contrast uses 60% opacity)?
+- [ ] **Context words on a phone.** Long words with long neighbours shrink the main word to make room. Check *The Tell-Tale Heart* in portrait on a small phone: is the main word still comfortably big?
+- [ ] **2 and 3 words per step.** Does reading phrases feel natural at your speed? You may want to speed up, since WPM keeps its meaning and a 3-word group stays up three times as long. Check that the jump between centred groups and lone effect words isn't jarring.
+- [ ] **Old Hard mode carries over.** If Hard mode was on before updating, Difficulty should show Hard, and the story list should still say every story plays at 900 WPM.
+- [ ] **Spell-out with punctuation.** `!!water!!.` in *The Forest Path* and `!!hell!!.` in *The Tell-Tale Heart* now spell out letter by letter, full stop included, then get the sentence pause. Check they look right.

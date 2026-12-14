@@ -122,6 +122,19 @@
         <input type="checkbox" id="s-lock-speed">
       </label>
 
+      <div class="s-section">Words per step</div>
+      <div class="s-speed" id="s-words-step">
+        <label class="s-speed-opt"><input type="radio" name="wordsPerStep" value="1"><span>1</span></label>
+        <label class="s-speed-opt"><input type="radio" name="wordsPerStep" value="2"><span>2</span></label>
+        <label class="s-speed-opt"><input type="radio" name="wordsPerStep" value="3"><span>3</span></label>
+      </div>
+      <div class="s-note">2 or 3 show short phrases together, centred. Punctuation and text effects still get a step of their own.</div>
+      <label class="s-row" id="s-row-context">
+        <span>Context words (faded previous &amp; next word)</span>
+        <input type="checkbox" id="s-context">
+      </label>
+      <div class="s-note" id="s-context-note">With 1 word per step only.</div>
+
       <div class="s-section">Reading</div>
       <label class="s-row" id="s-row-soft-start">
         <span>Soft start (ease in after pauses)</span>
@@ -158,21 +171,21 @@
         <label class="s-speed-opt"><input type="radio" name="minWord" value="120"><span>120ms</span></label>
       </div>
 
+      <div class="s-section">Difficulty</div>
       <div class="s-hardmode">
-        <label class="s-row">
-          <span>Hard mode</span>
-          <input type="checkbox" id="s-hard-mode">
-        </label>
-        <div class="s-hardmode-desc">
-          900 WPM · no pauses · no natural pacing · no soft start · no effects · no formatting<br>
-          choice loop ×2 · 6s choice label timer
+        <div class="s-speed" id="s-difficulty">
+          <label class="s-speed-opt"><input type="radio" name="difficulty" value="easy"><span>Easy</span></label>
+          <label class="s-speed-opt"><input type="radio" name="difficulty" value="normal"><span>Normal</span></label>
+          <label class="s-speed-opt"><input type="radio" name="difficulty" value="hard"><span>Hard</span></label>
         </div>
+        <div class="s-hardmode-desc" id="s-difficulty-desc"></div>
       </div>
 
     </div>
   </div>
 </div>
 
+<script src="rsvp-core.js"></script>
 <script src="settings-store.js"></script>
 <script src="engine.js"></script>
 <script>
@@ -293,9 +306,17 @@
       if (e.key === 'Escape') closeSettings();
     });
 
-    // Settings that hard mode overrides are greyed out while it's on
+    // Settings that the difficulty overrides are greyed out while it's on
     const hardModeRows = ['s-row-speed', 's-row-lock-speed', 's-pacing', 's-row-no-pauses',
-                          's-row-soft-start', 's-row-skip-effects', 's-row-skip-format'];
+                          's-row-soft-start', 's-row-skip-effects', 's-row-skip-format',
+                          's-words-step', 's-row-context'];
+    const easyModeRows = ['s-row-context', 's-pacing'];
+    const DIFFICULTY_DESC = {
+      easy:   'context words on · strong natural pacing<br>everything else as you set it above',
+      normal: 'your settings, as you set them',
+      hard:   '900 WPM · no pauses · no natural pacing · no soft start · no effects · no formatting<br>' +
+              'one word at a time · choice loop ×2 · 6s choice label timer',
+    };
 
     const speedSlider = document.getElementById('s-speed');
     const speedValue  = document.getElementById('s-speed-value');
@@ -314,7 +335,7 @@
       document.getElementById('s-no-pauses').checked     = s.noPauses;
       document.getElementById('s-skip-effects').checked  = s.skipEffects;
       document.getElementById('s-skip-format').checked   = s.skipFormatting;
-      document.getElementById('s-hard-mode').checked     = s.hardMode;
+      document.getElementById('s-context').checked       = !!s.contextWords;
       document.getElementById('s-show-progress').checked  = s.showProgress;
       document.getElementById('s-high-contrast').checked  = !!s.highContrast;
 
@@ -328,6 +349,16 @@
         r.checked = r.value === pauseVal;
       });
 
+      const difficultyVal = readingMode(s).difficulty;
+      document.querySelectorAll('input[name="difficulty"]').forEach(r => {
+        r.checked = r.value === difficultyVal;
+      });
+
+      const stepVal = String(readingMode({ ...s, difficulty: 'normal' }).wordsPerStep);
+      document.querySelectorAll('input[name="wordsPerStep"]').forEach(r => {
+        r.checked = r.value === stepVal;
+      });
+
       const minWordVal = String(s.minWordMs || 0);
       document.querySelectorAll('input[name="minWord"]').forEach(r => {
         r.checked = r.value === minWordVal;
@@ -336,16 +367,25 @@
       speedSlider.value = clampReadingSpeed(s.startingSpeed);
       showSpeed();
 
-      updateHardModeUI(s.hardMode);
+      updateModeUI(s);
     }
 
-    function updateHardModeUI(isHard) {
-      hardModeRows.forEach(id => {
+    // Grey out what the difficulty overrides, and context words when they
+    // can't show (more than one word per step).
+    function updateModeUI(s) {
+      const mode = readingMode(s);
+      const greyed = new Set(mode.hard ? hardModeRows : mode.easy ? easyModeRows : []);
+      if (mode.wordsPerStep > 1) greyed.add('s-row-context');
+      new Set([...hardModeRows, ...easyModeRows]).forEach(id => {
         const el = document.getElementById(id);
-        el.classList.toggle('disabled', isHard);
-        el.style.opacity = isHard ? '0.35' : '';
-        el.style.pointerEvents = isHard ? 'none' : '';
+        const off = greyed.has(id);
+        el.classList.toggle('disabled', off);
+        el.style.opacity = off ? '0.35' : '';
+        el.style.pointerEvents = off ? 'none' : '';
       });
+      document.getElementById('s-difficulty-desc').innerHTML = DIFFICULTY_DESC[mode.difficulty];
+      document.getElementById('s-context-note').textContent = mode.easy && mode.wordsPerStep === 1
+        ? 'On in Easy mode.' : 'With 1 word per step only.';
     }
 
     function readPanelSettings() {
@@ -361,7 +401,9 @@
         noPauses:       document.getElementById('s-no-pauses').checked,
         skipFormatting: document.getElementById('s-skip-format').checked,
         skipEffects:    document.getElementById('s-skip-effects').checked,
-        hardMode:       document.getElementById('s-hard-mode').checked,
+        difficulty:     document.querySelector('input[name="difficulty"]:checked')?.value || 'normal',
+        wordsPerStep:   Number(document.querySelector('input[name="wordsPerStep"]:checked')?.value || 1),
+        contextWords:   document.getElementById('s-context').checked,
         showProgress:   document.getElementById('s-show-progress').checked,
         highContrast:   document.getElementById('s-high-contrast').checked,
         textSize:       document.querySelector('input[name="textSize"]:checked')?.value || 'medium',
@@ -373,16 +415,15 @@
       const s = readPanelSettings();
       engine.applySettings(s);
       applyDisplaySettings(s);
-      updateHardModeUI(s.hardMode);
+      updateModeUI(s);
       saveSettingsPatch(s);
     }
 
-    document.getElementById('s-hard-mode').addEventListener('change', function() {
-      updateHardModeUI(this.checked);
-      onSettingChange();
+    document.querySelectorAll('input[name="difficulty"], input[name="wordsPerStep"]').forEach(r => {
+      r.addEventListener('change', onSettingChange);
     });
 
-    ['s-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
+    ['s-context', 's-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
      's-skip-effects', 's-skip-format', 's-show-progress', 's-high-contrast'].forEach(id => {
       document.getElementById(id).addEventListener('change', onSettingChange);
     });

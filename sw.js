@@ -9,7 +9,7 @@
 // browser re-checks imported scripts for changes, so bumping the engine
 // version or adding a story installs a fresh cache automatically.
 
-importScripts('engine.js', 'stories.js');
+importScripts('rsvp-core.js', 'engine.js', 'stories.js');
 
 const CACHE_PREFIX = 'one-word-';
 const CACHE = CACHE_PREFIX + ENGINE_VERSION;
@@ -28,6 +28,7 @@ const PRECACHE = [
   'launcher.html',
   'index.html',
   'style.css',
+  'rsvp-core.js',
   'settings-store.js',
   'engine.js',
   'stories.js',
