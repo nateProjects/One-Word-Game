@@ -5,7 +5,7 @@ RSVP Based Rapid Reading Game
 
 RSVP (Rapid Serial Visual Presentation) is a reading technique where words are shown individually in rapid succession, keeping the eye fixed in one place. This engine turns that into a game mechanic — stories unfold word by word, with branching choices, timed decisions, and expressive text effects built into a simple markup language.
 
-Everything runs in the browser with no dependencies, no build step, and no server required.
+Everything runs in the browser with no dependencies and no build step. Open the files directly to play, or serve them over HTTPS to install it on a phone as an offline app.
 
 ---
 
@@ -22,6 +22,7 @@ Stories are written in plain text using a lightweight markup language described 
 | Pause / resume | Space or Enter | Tap or click the word |
 | Faster / slower (±25 WPM) | ↑ / ↓ | Swipe up / down on the word, or the ▲ / ▼ buttons by the speed readout |
 | Pick a choice | ↑ ↓ ← → then Enter, or 1–9 | Tap the choice |
+| Open / close settings | Esc closes | ⚙ in the header; ✕, tap outside, or the back button/gesture closes |
 
 **On phones and tablets:** switching apps, locking the screen or switching tabs pauses the story on the current word, and choice timers, countdowns and RSVP choices wait until you're back. While words are playing the screen is kept awake, so it doesn't dim or lock mid-story (where the browser supports the Screen Wake Lock API). The layout follows the browser's address bar as it shows and hides, and keeps clear of notches and the home indicator.
 
@@ -32,8 +33,8 @@ Speed changes are an offset on each passage's own `{speed:}`, so a slow passage 
 ## Quick Start
 
 1. Download or clone the repository
-2. Open `index.html` in any modern browser
-3. To use your own story, edit `story-forest.js` (or create a new story file and update the `<script>` tag in `index.html`)
+2. Open `launcher.html` in any modern browser and pick a story
+3. To add your own story, create `story-<id>.js` (copy `story-forest.js` as a starting point) and add an entry for it to `stories.js`
 4. Save and refresh
 
 No installation, no dependencies.
@@ -178,6 +179,33 @@ Put `{stats}` in an ending passage to show a card with **words read**, **reading
 
 ---
 
+## Settings
+
+Open the settings panel with ⚙ in the game header. Settings are saved in the browser (`localStorage`) and apply to every story.
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| Light mode | Off | Light theme instead of dark |
+| Anchor letter highlight | Off | Colours the focus letter in passages marked `{anchor: yes}` |
+| Fixed focus point | On | Pins each word's focus letter to the centre line (see [Focus Point](#focus-point-and-natural-pacing)) |
+| Show progress bar | On | Progress through the current passage |
+| High contrast | Off | Black/white/yellow theme with no animations |
+| Text size | M | S / M / L word size |
+| Reading speed (WPM) | 300 | The speed used when *Lock at this speed* is on |
+| Lock at this speed | Off | Ignore each passage's `{speed:}` and read everything at the chosen speed |
+| Soft start | On | Ease in after pauses (see [Soft start](#focus-point-and-natural-pacing)) |
+| Show reading stats at the end | On | Show the `{stats}` card |
+| No passage pauses | Off | Skip `___` pause points |
+| Skip text effects | Off | No spell-out, flash, speed boosts or countdowns |
+| Skip formatting | Off | Plain text, no bold/italic/highlight |
+| Natural pacing | Normal | Off / Light / Normal / Strong extra time at punctuation and paragraph ends |
+| Minimum word display time | Off | Never show a word for less than 80 / 100 / 120 ms |
+| Hard mode | Off | See [Hard Mode](#hard-mode) |
+
+Live speed changes (↑/↓, swipe, ▲/▼) are saved too, as an offset on each passage's speed.
+
+---
+
 ## Comprehension Questions
 
 Stories can include comprehension checks using the dedicated-passage pattern. The question appears as a choice block; a separate passage handles each outcome before rejoining the main narrative.
@@ -209,7 +237,7 @@ The ==vulture eye== — pale blue, with a film over it.
 <<next-chapter>>
 ```
 
-The question/answer/feedback flow works in v1.1.0. Score tracking (`{set}`, `{{score}}`, `{if}`) is planned for v1.2.0.
+Track the score with `{set: score += 1}` in the correct-answer passage and show it with `{{score}}` (see [Variables and Scoring](#variables-and-scoring)).
 
 See `story-telltale.js` for a full worked example using *The Tell-Tale Heart* by Edgar Allan Poe (public domain, 1843).
 
@@ -217,11 +245,7 @@ See `story-telltale.js` for a full worked example using *The Tell-Tale Heart* by
 
 ## Hard Mode
 
-Hard mode strips the reading experience down to its most demanding form. Enable it in `index.html`:
-
-```javascript
-const engine = new RSVPEngine(GAME_TEXT, { hardMode: true });
-```
+Hard mode strips the reading experience down to its most demanding form. Turn it on in the settings panel (⚙ → *Hard mode*). While it's on, the settings it overrides are greyed out.
 
 | Setting | Normal | Hard mode |
 |---------|--------|-----------|
@@ -236,8 +260,6 @@ const engine = new RSVPEngine(GAME_TEXT, { hardMode: true });
 | Pause points `___` | Waits for click/space | Skipped — flows through |
 | RSVP choices | 3 cycles before random pick | 2 cycles before random pick |
 | Sequence choices | Timer from markup (or none) | Always 6 seconds |
-
-A settings page is planned for a future release. For now, the `hardMode` flag is the single control.
 
 ---
 
@@ -341,6 +363,8 @@ The fox leads you safely out of the forest.
 ___
 
 **YOU WIN!**
+
+{stats}
 
 {choices}
 [Play again]<<intro>>
