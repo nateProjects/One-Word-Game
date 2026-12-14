@@ -225,6 +225,8 @@ body.text-lg #word { --word-size: clamp(48px, 11vw, 96px); }
 }
 #word.pinned::before { top: -18px; }
 #word.pinned::after  { bottom: -18px; }
+/* No guide ticks when there's no word (e.g. while choices are showing) */
+#word:empty::before, #word:empty::after { display: none; }
 
 /* Flash effect */
 @keyframes wordFlash {
@@ -490,6 +492,22 @@ body.no-progress #progress-bar { visibility: hidden; }
   color: var(--accent);
 }
 
+/* First-time hint for touch screens (start screen) */
+#gesture-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 12px 16px;
+  border: 1px dashed var(--border);
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+#gesture-hint[hidden] { display: none; }
+
 #continue-from {
   font-family: 'Space Mono', monospace;
   font-size: 10px;
@@ -649,6 +667,37 @@ body.light-mode::before { opacity: 0; }
 }
 .s-section:first-child { border-top: none; margin-top: 0; }
 
+/* Reading speed slider (settings panel and launcher) */
+.speed-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 20px 4px;
+}
+#launcher-speed .speed-slider { padding: 0; }
+.speed-slider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  height: 28px;               /* comfortable touch target */
+  cursor: pointer;
+}
+.speed-slider output {
+  min-width: 7.5em;
+  text-align: right;
+  color: var(--text);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.s-note {
+  padding: 0 20px 6px;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+}
+
 .s-row {
   display: flex;
   align-items: center;
@@ -755,6 +804,42 @@ a, button, #rotating-word { touch-action: manipulation; }
   #corner-br { display: none; }
 }
 
+/* Touch screens: the corner keyboard tips don't apply */
+@media (pointer: coarse) {
+  #corner-br { display: none; }
+}
+
+/* ─── Short screens (phones in landscape) ─────
+   Tighten vertical spacing so the start screen, three-answer questions and
+   the stats card fit; if anything still doesn't, the page scrolls rather than
+   cutting content off. */
+@media (max-height: 500px) {
+  body {
+    overflow-y: auto;
+    justify-content: safe center;
+  }
+  #corner-tl, #corner-br { display: none; }
+  #game-container { gap: 10px; padding: 8px 0; }
+  #word-stage { min-height: 96px; }
+  #word { --word-size: clamp(32px, 7vh, 56px); }
+  body.text-sm #word { --word-size: clamp(22px, 5vh, 40px); }
+  body.text-lg #word { --word-size: clamp(40px, 10vh, 72px); }
+  #word.pinned::before { top: -12px; height: 8px; }
+  #word.pinned::after  { bottom: -12px; height: 8px; }
+  #pause-hint { bottom: -20px; }
+
+  #start-overlay { gap: 12px; }
+  #game-title { font-size: clamp(16px, 3vw, 22px); }
+  #start-btn, #continue-btn { padding: 9px 28px; }
+  #continue-from { margin-top: -6px; }
+  #gesture-hint { flex-direction: row; gap: 14px; padding: 8px 12px; margin-top: 0; }
+
+  #choices { gap: 6px; }
+  .choice-btn { padding: 9px 18px; min-height: 0; }
+  #timer { min-height: 16px; }
+  .stats-value { font-size: clamp(22px, 7vh, 32px); }
+}
+
 /* ─── High contrast theme ───────────────── */
 body.high-contrast {
   --bg: #000;
@@ -784,3 +869,21 @@ body.high-contrast .choice-btn { border-width: 2px; }
 body.high-contrast .stats-card { animation: none; }
 
 body.high-contrast .s-row:hover { background: rgba(255,255,255,0.06); }
+
+/* ─── Reduced motion ─────────────────────────
+   Follows the system "reduce motion" setting: same animation rules as high
+   contrast. Pausing still shows (a steady dim instead of a pulse), and flashed
+   words keep their longer display time, just without blinking. */
+@media (prefers-reduced-motion: reduce) {
+  #word.paused { animation: none !important; opacity: 0.45; }
+  #word.flashing { animation: none !important; }
+  .spell-char { animation: none !important; opacity: 1 !important; }
+  #countdown-display { animation: none !important; }
+  #timer.urgent { animation: none !important; }
+  #rotating-word { animation: none !important; }
+  .stats-card { animation: none !important; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

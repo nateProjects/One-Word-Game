@@ -23,7 +23,7 @@
     justify-content: safe center;
   }
   #launcher {
-    padding: 24px 0;
+    padding: 48px 0 24px;   /* clear of the fixed corner label */
     width: min(700px, 95vw);
     display: flex;
     flex-direction: column;
@@ -39,6 +39,20 @@
     padding-bottom: 16px;
     border-bottom: 1px solid var(--border);
   }
+
+  #launcher-speed {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  #launcher-speed label { white-space: nowrap; }
+  #launcher-speed .speed-slider { flex: 1; }
+  #launcher-speed-note { font-size: 10px; color: var(--dim); font-family: 'Space Mono', monospace; letter-spacing: 0.08em; }
 
   #story-list {
     display: flex;
@@ -126,22 +140,40 @@
 
 <div id="launcher">
   <div id="launcher-heading">Stories</div>
+  <div id="launcher-speed">
+    <label for="l-speed">Reading speed</label>
+    <div class="speed-slider">
+      <input type="range" id="l-speed" min="100" max="1000" step="25">
+      <output id="l-speed-value" for="l-speed">300 WPM</output>
+    </div>
+  </div>
+  <div id="launcher-speed-note" hidden>Hard mode is on: every story plays at 900 WPM.</div>
   <div id="story-list"></div>
 </div>
 
+<script src="settings-store.js"></script>
 <script src="stories.js"></script>
 <script>
-  const STORAGE_KEY = 'rsvp-settings';
+  // Theme (system / dark / light, or high contrast), kept in step with the system
+  applyTheme(readSavedSettings());
+  watchSystemTheme(readSavedSettings);
 
-  // Apply saved theme preference immediately
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if (saved.highContrast) document.body.classList.add('high-contrast');
-    else if (saved.darkMode === false) document.body.classList.add('light-mode');
-  } catch {}
-  // Browser/status bar colour follows the theme
-  document.querySelector('meta[name="theme-color"]').content =
-    getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0f';
+  // Reading speed: set it before picking a story (same setting as in-game)
+  const speedSlider = document.getElementById('l-speed');
+  const speedValue  = document.getElementById('l-speed-value');
+  const savedNow    = readSavedSettings();
+  speedSlider.value = clampReadingSpeed(savedNow.startingSpeed ?? DEFAULT_PASSAGE_SPEED);
+  const showSpeed = () => { speedValue.textContent = `${speedSlider.value} WPM`; };
+  showSpeed();
+  speedSlider.addEventListener('input', showSpeed);
+  speedSlider.addEventListener('change', () => {
+    saveSettingsPatch({ startingSpeed: clampReadingSpeed(speedSlider.value) });
+  });
+  if (savedNow.hardMode) {
+    speedSlider.disabled = true;
+    document.getElementById('launcher-speed').style.opacity = '0.35';
+    document.getElementById('launcher-speed-note').hidden = false;
+  }
 
   const list = document.getElementById('story-list');
 
