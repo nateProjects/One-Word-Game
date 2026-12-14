@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.6.0
+// Version 2.7.0
 
-const ENGINE_VERSION = '2.6.0';
+const ENGINE_VERSION = '2.7.0';
 
 const SETTINGS_DEFAULTS = {
   theme:          'system',   // 'system' | 'dark' | 'light'
@@ -19,13 +19,20 @@ const SETTINGS_DEFAULTS = {
   skipEffects:    false,
   skipFormatting: false,
   minWordMs:      0,
-  hardMode:       false,
+  difficulty:     'normal',   // 'easy' | 'normal' | 'hard'
+  wordsPerStep:   1,          // 1–3 words shown together
+  contextWords:   false,      // faded previous/next word either side
 };
 
 // Pure logic (parser, timing, speed, variables) lives in rsvp-core.js, which
 // must be loaded first.
 
 const SWIPE_MIN_PX = 40;
+const CONTEXT_SCALE = 0.6;   // context words' size relative to the word (matches .w-ctx in style.css)
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
 
 // ─────────────────────────────────────────────
 //  ENGINE
@@ -33,6 +40,7 @@ const SWIPE_MIN_PX = 40;
 class RSVPEngine {
   constructor(gameText, settings = {}) {
     this.settings = { ...SETTINGS_DEFAULTS, ...settings };
+    this.settings.hardMode = readingMode(this.settings).hard;
     this.parser = new RSVPParser();
     const parsed = this.parser.parse(gameText);
     this.title = parsed.title;
@@ -434,9 +442,19 @@ class RSVPEngine {
 
       if (seg.type === 'words') {
         if (this.wordIndex < seg.words.length) {
-          const lineEnd = this.wordIndex === seg.words.length - 1;
-          this.showWord(seg.words[this.wordIndex], lineEnd, lineEnd && !!seg.paragraphEnd);
-          this.wordIndex++;
+          const mode = readingMode(this.settings);
+          const count = chunkLength(seg.words, this.wordIndex, mode.wordsPerStep,
+                                    { effects: !this.settings.skipEffects });
+          const lineEnd = this.wordIndex + count === seg.words.length;
+          const paragraphEnd = lineEnd && !!seg.paragraphEnd;
+          if (count > 1) {
+            this.showChunk(seg.words.slice(this.wordIndex, this.wordIndex + count), lineEnd, paragraphEnd);
+          } else {
+            const context = mode.contextWords
+              ? neighbourWords(this.currentSegments, this.segIndex, this.wordIndex) : null;
+            this.showWord(seg.words[this.wordIndex], lineEnd, paragraphEnd, context);
+          }
+          this.wordIndex += count;
           return;
         } else {
           this.segIndex++;
@@ -521,7 +539,8 @@ class RSVPEngine {
     }
   }
 
-  showWord(token, lineEnd = false, paragraphEnd = false) {
+  // context: { prev, next } tokens to show faded either side, or null.
+  showWord(token, lineEnd = false, paragraphEnd = false, context = null) {
     this.wordEl.classList.remove('flashing');
     this.stats.words++;
     this.startReadingClock();
@@ -540,7 +559,14 @@ class RSVPEngine {
     const display = this.resolveVars(
       (this.settings.hardMode || this.settings.skipFormatting) ? token.rawText : token.html
     );
-    this.renderWord(display, token.anchor);
+    if (readingMode(this.settings).wordsPerStep > 1) {
+      this.renderChunk(display);      // keep single words in line with the groups
+    } else {
+      this.renderWord(display, token.anchor, context && {
+        prev: context.prev && this.resolveVars(context.prev.rawText),
+        next: context.next && this.resolveVars(context.next.rawText),
+      });
+    }
 
     const speed = (this.settings.hardMode || this.settings.skipEffects)
       ? this.currentSpeed
@@ -556,11 +582,42 @@ class RSVPEngine {
     this.wordTimeout = setTimeout(() => this.processNext(), delay);
   }
 
+  // Several words shown together (words per step 2–3). Effect words never get
+  // here (chunkLength() keeps them alone), so no boost, flash or spelling.
+  showChunk(tokens, lineEnd = false, paragraphEnd = false) {
+    this.wordEl.classList.remove('flashing');
+    this.stats.words += tokens.length;
+    this.startReadingClock();
+    this.acquireWakeLock();
+    const ramp = this.softStartFactor();
+
+    const parts = tokens.map(t => this.resolveVars(this.settings.skipFormatting ? t.rawText : t.html));
+    this.renderChunk(parts.join(' '));
+
+    const pause = this.pauseMultiplier(htmlToPlain(parts[parts.length - 1]), lineEnd, paragraphEnd);
+    const delay = chunkDelayMs(this.currentSpeed, tokens.map(t => t.rawText), pause * ramp,
+                               this.settings.minWordMs);
+    this.wordTimeout = setTimeout(() => this.processNext(), delay);
+  }
+
+  // Groups are centred like a subtitle, with no focus letter or guide ticks:
+  // the eye takes the phrase in as a whole.
+  renderChunk(html) {
+    const el = this.wordEl;
+    this.unpinWord();
+    el.classList.add('fit', 'chunk');
+    el.style.setProperty('--w-ch', Math.max(1, htmlToPlain(html).length));
+    el.innerHTML = html;
+  }
+
   // Render a word as [before][focus letter][after]. When pinWords is on, the
   // three parts become equal-width flex columns so the focus letter always sits
   // on the centre line; the font shrinks if the longer side would not fit.
-  renderWord(html, highlight = false) {
+  // context: optional { prev, next } plain strings shown small and faded
+  // either side (context words).
+  renderWord(html, highlight = false, context = null) {
     const el = this.wordEl;
+    el.classList.remove('chunk');
     const plain = htmlToPlain(html);
     if (!plain.length) {
       this.unpinWord();
@@ -570,22 +627,30 @@ class RSVPEngine {
 
     const idx = focusIndex(plain);
     const [before, focus, after] = splitHtmlAt(html, idx);
-    const longerSide = Math.max(idx, plain.length - idx - 1);
     const pinned = !!this.settings.pinWords;
+
+    // Context words are drawn at CONTEXT_SCALE of the word's size, with a gap
+    // of half their own em: in word-character widths that's 0.6 per char + 0.5.
+    const ctxWidth = text => text ? CONTEXT_SCALE * text.length + 0.5 : 0;
+    const leftCh  = idx + ctxWidth(context?.prev);
+    const rightCh = plain.length - idx - 1 + ctxWidth(context?.next);
+    const longerSide = Math.max(leftCh, rightCh);
+    const prevHtml = context?.prev ? `<span class="w-ctx w-ctx-prev">${escapeHtml(context.prev)}</span>` : '';
+    const nextHtml = context?.next ? `<span class="w-ctx w-ctx-next">${escapeHtml(context.next)}</span>` : '';
 
     // --w-ch: width in characters the word needs, which CSS uses to shrink
     // long words to fit (pinned words need room for the longer side twice)
     el.classList.toggle('pinned', pinned);
     el.classList.add('fit');
-    el.style.setProperty('--w-ch', pinned ? 2 * longerSide + 1 : plain.length);
+    el.style.setProperty('--w-ch', pinned ? 2 * longerSide + 1 : leftCh + rightCh + 1);
     el.innerHTML =
-      `<span class="w-left">${before}</span>` +
+      `<span class="w-left">${prevHtml}${before}</span>` +
       `<span class="w-focus${highlight ? ' anchor-letter' : ''}">${focus}</span>` +
-      `<span class="w-right">${after}</span>`;
+      `<span class="w-right">${after}${nextHtml}</span>`;
   }
 
   unpinWord() {
-    this.wordEl.classList.remove('pinned', 'fit');
+    this.wordEl.classList.remove('pinned', 'fit', 'chunk');
   }
 
   spellWord(token, callback) {
@@ -811,6 +876,7 @@ class RSVPEngine {
 
   applySettings(patch) {
     this.settings = { ...this.settings, ...patch };
+    this.settings.hardMode = readingMode(this.settings).hard;
     this.refreshSpeed();
   }
 
@@ -818,10 +884,9 @@ class RSVPEngine {
     return wordDelayMs(wpm, text, multiplier, this.settings.minWordMs);
   }
 
-  // Natural pacing; off in hard mode or when pauseIntensity is 0.
+  // Natural pacing: off in hard mode, strong in easy mode, else pauseIntensity.
   pauseMultiplier(plainText, lineEnd = false, paragraphEnd = false) {
-    const intensity = this.settings.hardMode ? 0 : Number(this.settings.pauseIntensity ?? 1);
-    return pauseMultiplier(plainText, lineEnd, paragraphEnd, intensity);
+    return pauseMultiplier(plainText, lineEnd, paragraphEnd, readingMode(this.settings).pauseIntensity);
   }
 
   notify(msg, ms = 2000) {

@@ -10,6 +10,7 @@ const SETTINGS_STORAGE_KEY = 'rsvp-settings';
 //   passage); it becomes the reading speed (300 + offset).
 // - before v2.5 the theme was darkMode true/false; light stays light, and dark
 //   becomes "follow the system" (the old default couldn't express that).
+// - before v2.7 hard mode was a hardMode checkbox; it becomes difficulty.
 function readSavedSettings() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') || {}; } catch {}
@@ -19,6 +20,11 @@ function readSavedSettings() {
     delete saved.speedOffset;
   }
   if (saved.startingSpeed !== undefined) saved.startingSpeed = clampReadingSpeed(saved.startingSpeed);
+
+  if (saved.difficulty === undefined && saved.hardMode !== undefined) {
+    saved.difficulty = saved.hardMode ? 'hard' : 'normal';
+  }
+  delete saved.hardMode;
 
   if (saved.theme === undefined && saved.darkMode !== undefined) {
     saved.theme = saved.darkMode === false ? 'light' : 'system';
