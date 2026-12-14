@@ -71,3 +71,10 @@ Nothing should look or play differently. The logic moved into `rsvp-core.js`, an
 - [ ] **Timed choices.** The boat (6s), the Deep (10s) and the climb out (8s): is there enough time on a phone? When the timer runs out, the first option is chosen.
 - [ ] **Stepping stones (RSVP choice).** If you don't pick, it chooses at random after three cycles, which is a coin flip on the pale stone. Too harsh?
 - [ ] **Header place names.** The header should show locations (*The Ribbed Gallery*, *The Still Lake*), never internal names like *gallery-choose*.
+
+## v2.8.0 — Reading mode and chapters
+
+- [ ] **Read / Read + quiz.** On the story list, *The Tell-Tale Heart* card has both buttons. *Read* should play straight through with no questions and no score at the end; *Read + quiz* asks all five. The choice is remembered: the highlighted button shows which one is on.
+- [ ] **Contents on a phone.** Tap ☰: reading pauses, the chapter you're in is marked ▶, and each chapter shows its time at your speed. Jump ahead and back, try ◀ Previous / Next ▶, and check the back gesture closes the panel rather than leaving the story.
+- [ ] **Score after jumping.** In quiz mode, jump to *The Police* from the contents and finish: the ending should say *You answered 2 of the 5 questions, and got N right*, not *out of 5*. Going back and answering a question again keeps your first answer.
+- [ ] **Continue.** It should now say *from: The Police* (the chapter name) rather than an internal name like *q4-feedback*.

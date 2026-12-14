@@ -33,6 +33,7 @@
         <span id="speed-indicator">— WPM</span>
         <button id="speed-up" class="speed-btn" title="Faster (↑ or swipe up)" aria-label="Faster">▲</button>
       </span>
+      <button id="contents-btn" title="Contents" aria-label="Contents" hidden>☰</button>
       <button id="settings-btn" title="Settings">⚙</button>
     </div>
   </div>
@@ -68,6 +69,21 @@
   </div>
 
   <div id="instructions"></div>
+</div>
+
+<!-- Contents overlay (stories with chapters) -->
+<div id="contents-overlay" class="panel-overlay">
+  <div id="contents-panel" class="panel">
+    <div class="panel-header">
+      <span>Contents</span>
+      <button id="contents-close" class="panel-close" aria-label="Close">✕</button>
+    </div>
+    <div id="contents-nav">
+      <button id="chapter-prev">◀ Previous</button>
+      <button id="chapter-next">Next ▶</button>
+    </div>
+    <ol id="contents-list"></ol>
+  </div>
 </div>
 
 <!-- Settings overlay -->
@@ -139,6 +155,10 @@
       <label class="s-row" id="s-row-soft-start">
         <span>Soft start (ease in after pauses)</span>
         <input type="checkbox" id="s-soft-start">
+      </label>
+      <label class="s-row">
+        <span>Comprehension questions</span>
+        <input type="checkbox" id="s-quiz">
       </label>
       <label class="s-row">
         <span>Show reading stats at the end</span>
@@ -267,7 +287,7 @@
     if (save?.passage && engine.passages[save.passage]) {
       continueBtn.style.display  = '';
       continueFrom.style.display = '';
-      continueFrom.textContent   = `from: ${save.passage}`;
+      continueFrom.textContent   = `from: ${engine.passageLabel(save.passage)}`;
       continueBtn.addEventListener('click', () => engine.restoreFrom(save.passage, save.vars, save.stats));
     }
 
@@ -306,6 +326,67 @@
       if (e.key === 'Escape') closeSettings();
     });
 
+    // ── Contents panel ────────────────────────────
+    // Only for stories that mark chapters with {chapter: ...}. Like settings,
+    // opening it pauses reading and adds a history entry for the back button.
+
+    const contentsOverlay = document.getElementById('contents-overlay');
+    const contentsBtn     = document.getElementById('contents-btn');
+    const contentsList    = document.getElementById('contents-list');
+    const chapters        = engine.contents.chapters;
+    contentsBtn.hidden = chapters.length === 0;
+
+    function chapterMinutes(words) {
+      const mins = Math.max(1, Math.round(words / readingSpeedOf(engine.settings.startingSpeed)));
+      return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} hr ${mins % 60} min`;
+    }
+
+    function renderContents() {
+      const current = engine.atStart ? -1 : engine.currentChapter();
+      contentsList.innerHTML = '';
+      chapters.forEach((ch, i) => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.className = 'contents-item' + (i === current ? ' current' : '');
+        btn.innerHTML = `<span class="contents-title"></span><span class="contents-time">${chapterMinutes(ch.words)}</span>`;
+        btn.querySelector('.contents-title').textContent = ch.title;
+        btn.addEventListener('click', () => goToChapter(i));
+        li.appendChild(btn);
+        contentsList.appendChild(li);
+      });
+      document.getElementById('chapter-prev').disabled = current <= 0;
+      document.getElementById('chapter-next').disabled = current >= chapters.length - 1;
+    }
+
+    function openContents() {
+      if (engine.isWordFlowing()) engine.pause();
+      renderContents();
+      contentsOverlay.classList.add('open');
+      history.pushState({ contentsOpen: true }, '');
+      contentsList.querySelector('.current')?.scrollIntoView({ block: 'center' });
+    }
+
+    function closeContents({ fromHistory = false } = {}) {
+      if (!contentsOverlay.classList.contains('open')) return;
+      contentsOverlay.classList.remove('open');
+      if (!fromHistory && history.state?.contentsOpen) history.back();
+    }
+
+    function goToChapter(i) {
+      closeContents();
+      engine.goToChapter(i);
+    }
+
+    contentsBtn.addEventListener('click', openContents);
+    document.getElementById('contents-close').addEventListener('click', () => closeContents());
+    contentsOverlay.addEventListener('click', e => { if (e.target === contentsOverlay) closeContents(); });
+    document.getElementById('chapter-prev').addEventListener('click', () => goToChapter(engine.currentChapter() - 1));
+    document.getElementById('chapter-next').addEventListener('click', () => goToChapter(engine.currentChapter() + 1));
+    window.addEventListener('popstate', () => closeContents({ fromHistory: true }));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeContents();
+    });
+
     // Settings that the difficulty overrides are greyed out while it's on
     const hardModeRows = ['s-row-speed', 's-row-lock-speed', 's-pacing', 's-row-no-pauses',
                           's-row-soft-start', 's-row-skip-effects', 's-row-skip-format',
@@ -336,6 +417,7 @@
       document.getElementById('s-skip-effects').checked  = s.skipEffects;
       document.getElementById('s-skip-format').checked   = s.skipFormatting;
       document.getElementById('s-context').checked       = !!s.contextWords;
+      document.getElementById('s-quiz').checked          = s.quizMode !== false;
       document.getElementById('s-show-progress').checked  = s.showProgress;
       document.getElementById('s-high-contrast').checked  = !!s.highContrast;
 
@@ -404,6 +486,7 @@
         difficulty:     document.querySelector('input[name="difficulty"]:checked')?.value || 'normal',
         wordsPerStep:   Number(document.querySelector('input[name="wordsPerStep"]:checked')?.value || 1),
         contextWords:   document.getElementById('s-context').checked,
+        quizMode:       document.getElementById('s-quiz').checked,
         showProgress:   document.getElementById('s-show-progress').checked,
         highContrast:   document.getElementById('s-high-contrast').checked,
         textSize:       document.querySelector('input[name="textSize"]:checked')?.value || 'medium',
@@ -423,7 +506,7 @@
       r.addEventListener('change', onSettingChange);
     });
 
-    ['s-context', 's-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
+    ['s-quiz', 's-context', 's-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
      's-skip-effects', 's-skip-format', 's-show-progress', 's-high-contrast'].forEach(id => {
       document.getElementById(id).addEventListener('change', onSettingChange);
     });

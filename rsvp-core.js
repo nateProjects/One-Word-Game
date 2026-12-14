@@ -258,6 +258,31 @@ function neighbourWords(segments, segIndex, wordIndex) {
   return { prev: find(segIndex, wordIndex - 1, -1), next: find(segIndex, wordIndex + 1, 1) };
 }
 
+// ── Chapters ─────────────────────────────────
+
+// The variable stories test to step around comprehension questions:
+// {if: !quiz_mode} <<next-chapter>> {/if}. Set by the engine on every passage.
+const QUIZ_VAR = 'quiz_mode';
+
+// Contents of a story: every passage with {chapter: ...} starts a chapter, in
+// the order the passages appear in the file. Each chapter runs until the next
+// one starts, and its word count covers all the passages in between.
+// chapterOf maps each passage name to its chapter's index (-1 before the first).
+// (Passage names that are whole numbers, like 12, would be reordered by
+// JavaScript, so chapter passages need names with letters in.)
+function storyContents(passages) {
+  const chapters = [];
+  const chapterOf = {};
+  const countWords = segs => segs.reduce((n, s) =>
+    n + (s.type === 'words' ? s.words.length : s.type === 'if' ? countWords(s.segments) : 0), 0);
+  for (const [name, passage] of Object.entries(passages)) {
+    if (passage.settings.chapter) chapters.push({ title: passage.settings.chapter, passage: name, words: 0 });
+    chapterOf[name] = chapters.length - 1;
+    if (chapters.length) chapters[chapters.length - 1].words += countWords(passage.segments);
+  }
+  return { chapters, chapterOf };
+}
+
 // ── Variables: {set:}, {if:}, {{var}} ─────────
 // random is injectable so tests can make random(...) deterministic.
 
@@ -402,7 +427,8 @@ class RSVPParser {
       }
 
       // Comments %%...%%
-      if (line.match(/^%%.*%%$/)) { i++; continue; }
+      // Comment line: starts with %% (closing %% optional)
+      if (line.startsWith('%%')) { i++; continue; }
 
       // Pause point ___
       if (line === '___') {
@@ -492,8 +518,11 @@ class RSVPParser {
     const speedMatch = str.match(/speed\s*:\s*(\d+)/);
     if (speedMatch) settings.speed = parseInt(speedMatch[1]);
     if (str.includes('anchor: yes') || str.includes('anchor:yes')) settings.anchor = true;
-    const placeMatch = str.match(/(?:^|,)\s*place\s*:\s*([^,]+)/);
-    if (placeMatch) settings.place = placeMatch[1].trim();
+    // Text settings; quote a value that contains a comma: chapter: "Book One, Chapter I"
+    for (const key of ['place', 'chapter']) {
+      const m = str.match(new RegExp(`(?:^|,)\\s*${key}\\s*:\\s*(?:"([^"]*)"|([^,]+))`));
+      if (m) settings[key] = (m[1] ?? m[2]).trim();
+    }
   }
 
   tokeniseLine(line, settings) {
@@ -558,6 +587,7 @@ if (typeof module !== 'undefined' && module.exports) {
     clamp, formatDuration, effectiveWpm, htmlToPlain, focusIndex, splitHtmlAt,
     readingSpeedOf, clampReadingSpeed, passageWpm, nextReadingSpeed,
     wordDelayMs, pauseMultiplier, softStartFactor,
+    QUIZ_VAR, storyContents,
     readingMode, hasEffect, chunkLength, chunkLine, chunkDelayMs, neighbourWords,
     resolveRhs, evalSet, evalCondition, resolveVars,
     RSVPParser,

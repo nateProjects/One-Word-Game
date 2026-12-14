@@ -27,6 +27,7 @@ Stories are written in plain text using a lightweight markup language described 
 | Faster / slower (±25 WPM) | ↑ / ↓ | Swipe up / down on the word, or the ▲ / ▼ buttons by the speed readout |
 | Pick a choice | ↑ ↓ ← → then Enter, or 1–9 | Tap the choice |
 | Open / close settings | Esc closes | ⚙ in the header; ✕, tap outside, or the back button/gesture closes |
+| Contents: jump to a chapter, previous / next | Esc closes | ☰ in the header (stories with chapters); ✕, tap outside, or back closes |
 
 **On phones and tablets:** the first few times you open a story, the start screen shows a short "tap to pause · swipe to change speed" hint, until you've used a swipe or the ▲/▼ buttons. Switching apps, locking the screen or switching tabs pauses the story on the current word, and choice timers, countdowns and RSVP choices wait until you're back. While words are playing the screen is kept awake, so it doesn't dim or lock mid-story (where the browser supports the Screen Wake Lock API). The layout follows the browser's address bar as it shows and hides, keeps clear of notches and the home indicator, and tightens up in landscape so questions and the start screen fit.
 
@@ -121,7 +122,7 @@ There's nothing to install. The tests also parse every bundled story and check e
 | `{speed: 300}` | Passage settings block (place at top of passage) |
 | `___` | Pause point — waits for click/spacebar to continue |
 | `<<destination>>` | Jump to a named passage |
-| `%%comment%%` | Comment — ignored during playback |
+| `%%comment%%` | Comment line, ignored during playback (any line starting with `%%`) |
 | `{stats}` | Show the reading stats card (words read, reading time, effective WPM); waits for click/spacebar |
 
 ### Text Formatting
@@ -174,7 +175,8 @@ Place a settings block on the first line of a passage:
 |---------|--------|---------|-------------|
 | `speed` | integer (WPM) | 300 | This passage's speed at the default reading speed of 300; scales with the reader's speed |
 | `anchor` | `yes` / `no` | `no` | Highlight the focus letter of each word (about a third of the way in) |
-| `place` | text | the passage name | What the header shows while this passage plays, e.g. `{speed: 300, place: The Still Lake}`. Lets several passages share one location name |
+| `chapter` | text | — | This passage starts a chapter with this name: it's listed in the contents (☰) and shown in the header until the next chapter. Quote a name with a comma in it: `chapter: "Book One, Chapter I"` |
+| `place` | text | the chapter name, else the passage name | What the header shows while this passage plays, e.g. `{speed: 300, place: The Still Lake}`. Lets several passages share one location name |
 
 ### Focus Point and Natural Pacing
 
@@ -225,6 +227,7 @@ Open the settings panel with ⚙ in the game header. Settings are saved in the b
 | Words per step | 1 | Show 1, 2 or 3 words at a time (see [Difficulty](#difficulty-easy-normal-hard)) |
 | Context words | Off | Faded previous and next word either side of the current one (1 word per step only) |
 | Soft start | On | Ease in after pauses (see [Soft start](#focus-point-and-natural-pacing)) |
+| Comprehension questions | On | Off is reading mode: stories skip their questions (also chosen with *Read* / *Read + quiz* on the story card) |
 | Show reading stats at the end | On | Show the `{stats}` card |
 | No passage pauses | Off | Skip `___` pause points |
 | Skip text effects | Off | No spell-out, flash, speed boosts or countdowns |
@@ -240,6 +243,17 @@ Live speed changes (↑/↓, swipe, ▲/▼) change your reading speed and are s
 ## Comprehension Questions
 
 Stories can include comprehension checks using the dedicated-passage pattern. The question appears as a choice block; a separate passage handles each outcome before rejoining the main narrative.
+
+**Reading mode.** Readers can turn questions off: the story card offers *Read* or *Read + quiz* (for stories marked `quiz: true` in `stories.js`), and settings has *Comprehension questions*. The engine sets the variable `quiz_mode` to true or false on every passage, so before each question, step around it when questions are off, and show the score only when they're on:
+
+```
+{if: !quiz_mode}
+<<chapter-2>>
+{/if}
+{choices}
+[What first troubled the narrator?]<<q1-prompt>>
+{/choices}
+```
 
 ```
 ###q1-prompt###

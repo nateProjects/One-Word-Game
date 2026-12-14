@@ -131,6 +131,21 @@
   }
 
   .story-card:hover .story-card-play { color: var(--accent); }
+
+  /* Stories with comprehension questions: choose Read or Read + quiz */
+  .story-card-modes { display: flex; gap: 14px; }
+  .story-card-mode {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 0.12em;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .story-card-mode.chosen { color: var(--text); }
+  .story-card-mode:hover { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -182,13 +197,28 @@
     const a = document.createElement('a');
     a.className = 'story-card';
     a.href = `index.html?story=${story.id}`;
+    // Stories with questions offer Read (questions off) or Read + quiz; the
+    // choice is saved as the quizMode setting and the card opens the story.
+    const quizOn = readSavedSettings().quizMode !== false;
+    const play = story.quiz
+      ? `<span class="story-card-modes">` +
+          `<button class="story-card-mode${quizOn ? '' : ' chosen'}" data-quiz="0">READ ▶</button>` +
+          `<button class="story-card-mode${quizOn ? ' chosen' : ''}" data-quiz="1">READ + QUIZ ▶</button>` +
+        `</span>`
+      : `<span class="story-card-play">PLAY ▶</span>`;
     a.innerHTML =
       `<div class="story-card-title">${story.title}</div>` +
       `<div class="story-card-tagline">${story.tagline}</div>` +
       `<div class="story-card-footer">` +
-        `<span class="story-card-meta">${story.meta}</span>` +
-        `<span class="story-card-play">PLAY ▶</span>` +
+        `<span class="story-card-meta">${story.meta}</span>` + play +
       `</div>`;
+    a.querySelectorAll('.story-card-mode').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        saveSettingsPatch({ quizMode: btn.dataset.quiz === '1' });
+        location.href = a.href;
+      });
+    });
     list.appendChild(a);
   });
 </script>
