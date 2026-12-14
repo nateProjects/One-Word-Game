@@ -130,11 +130,15 @@ body.text-lg #word { --word-size: clamp(48px, 11vw, 96px); }
    font shrinks just enough to keep long words inside the stage. */
 #word-stage { container-type: inline-size; }
 
+/* Shrink-to-fit applies to every rendered word, pinned or not */
+#word.fit {
+  font-size: min(var(--word-size), calc(98cqw / (var(--w-ch, 1) * 0.6)));
+}
+
 #word.pinned {
   display: flex;
   align-items: baseline;
   width: 100%;
-  font-size: min(var(--word-size), calc(98cqw / (var(--w-ch, 1) * 0.6)));
 }
 #word.pinned .w-left  { flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; }
 #word.pinned .w-focus { flex: 0 0 auto; white-space: pre; }
@@ -485,6 +489,38 @@ body.light-mode::before { opacity: 0; }
 }
 #settings-btn:hover { color: var(--accent); }
 
+/* Live speed control: ▼ 300 WPM ▲ (also ↑/↓ keys and vertical swipes) */
+#speed-control { display: flex; align-items: center; gap: 2px; }
+.speed-btn {
+  background: none;
+  border: none;
+  color: var(--dim);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 8px 10px;          /* generous tap target */
+  margin: -8px 0;             /* without growing the header */
+  line-height: 1;
+  transition: color 0.15s;
+}
+.speed-btn:hover { color: var(--accent); }
+.speed-btn.locked { opacity: 0.35; }
+
+/* End-of-story reading stats */
+.stats-card {
+  display: flex;
+  gap: clamp(20px, 6vw, 48px);
+  justify-content: center;
+  font-family: 'Space Mono', monospace;
+  animation: statsIn 0.4s ease;
+}
+.stats-item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.stats-value { font-size: clamp(24px, 6vw, 40px); color: var(--accent); line-height: 1; }
+.stats-label { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--dim); }
+@keyframes statsIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
 /* ─── Settings overlay + panel ───────────────── */
 #settings-overlay {
   display: none;
@@ -629,12 +665,16 @@ body.light-mode::before { opacity: 0; }
 }
 
 /* ─── Touch support ──────────────────────── */
-a, button, #word-stage, #rotating-word { touch-action: manipulation; }
+a, button, #rotating-word { touch-action: manipulation; }
+/* The word stage handles its own gestures: tap = pause, vertical swipe = speed */
+#word-stage { touch-action: none; }
 
 @media (max-width: 500px) {
   #game-container { gap: 20px; }
   .choice-btn { padding: 16px 18px; min-height: 52px; }
   #header { font-size: 10px; gap: 8px; }
+  .stats-card { gap: 18px; }
+  .speed-btn { font-size: 12px; padding: 10px 12px; margin: -10px 0; }
   #corner-br { display: none; }
 }
 
@@ -663,5 +703,7 @@ body.high-contrast .spell-char { animation: none !important; opacity: 1 !importa
 body.high-contrast #countdown-display { animation: none !important; }
 
 body.high-contrast .choice-btn { border-width: 2px; }
+
+body.high-contrast .stats-card { animation: none; }
 
 body.high-contrast .s-row:hover { background: rgba(255,255,255,0.06); }

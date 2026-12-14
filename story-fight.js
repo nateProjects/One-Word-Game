@@ -179,7 +179,7 @@ ___
 
 You had **{{php}}** HP remaining.
 
-___
+{stats}
 
 {choices}
 [Fight again]<<intro>>
@@ -199,7 +199,7 @@ ___
 
 He had **{{ehp}}** HP remaining.
 
-___
+{stats}
 
 {choices}
 [Try again]<<intro>>

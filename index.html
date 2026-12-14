@@ -9,7 +9,7 @@
 <body>
 
 <div id="corner-tl">RSVP//ENGINE</div>
-<div id="corner-br">SPACE/CLICK TO PAUSE · ARROWS / 1-9 TO CHOOSE</div>
+<div id="corner-br">SPACE/CLICK TO PAUSE · ↑↓ OR SWIPE FOR SPEED · ARROWS / 1-9 TO CHOOSE</div>
 <div id="notification"></div>
 
 <div id="game-container">
@@ -19,7 +19,11 @@
       <span id="passage-name">—</span>
     </div>
     <div id="header-right">
-      <span id="speed-indicator">— WPM</span>
+      <span id="speed-control">
+        <button id="speed-down" class="speed-btn" title="Slower (↓ or swipe down)" aria-label="Slower">▼</button>
+        <span id="speed-indicator">— WPM</span>
+        <button id="speed-up" class="speed-btn" title="Faster (↑ or swipe up)" aria-label="Faster">▲</button>
+      </span>
       <button id="settings-btn" title="Settings">⚙</button>
     </div>
   </div>
@@ -107,6 +111,14 @@
       </label>
 
       <div class="s-section">Reading</div>
+      <label class="s-row" id="s-row-soft-start">
+        <span>Soft start (ease in after pauses)</span>
+        <input type="checkbox" id="s-soft-start">
+      </label>
+      <label class="s-row">
+        <span>Show reading stats at the end</span>
+        <input type="checkbox" id="s-show-stats">
+      </label>
       <label class="s-row" id="s-row-no-pauses">
         <span>No passage pauses</span>
         <input type="checkbox" id="s-no-pauses">
@@ -140,7 +152,7 @@
           <input type="checkbox" id="s-hard-mode">
         </label>
         <div class="s-hardmode-desc">
-          900 WPM · no pauses · no natural pacing · no effects · no formatting<br>
+          900 WPM · no pauses · no natural pacing · no soft start · no effects · no formatting<br>
           choice loop ×2 · 6s choice label timer
         </div>
       </div>
@@ -189,8 +201,13 @@
       try { return JSON.parse(localStorage.getItem(saveKey)); } catch { return null; }
     }
 
-    settings.onPassageLoad = (passage, vars) => {
-      localStorage.setItem(saveKey, JSON.stringify({ passage, vars }));
+    settings.onPassageLoad = (passage, vars, stats) => {
+      localStorage.setItem(saveKey, JSON.stringify({ passage, vars, stats }));
+    };
+
+    // ↑/↓, on-screen arrows and swipes change the speed offset: keep it
+    settings.onSpeedOffsetChange = offset => {
+      saveSettings({ ...loadSettings(), speedOffset: offset });
     };
 
     const engine = new RSVPEngine(GAME_TEXT, settings);
@@ -204,7 +221,7 @@
       continueBtn.style.display  = '';
       continueFrom.style.display = '';
       continueFrom.textContent   = `from: ${save.passage}`;
-      continueBtn.addEventListener('click', () => engine.restoreFrom(save.passage, save.vars));
+      continueBtn.addEventListener('click', () => engine.restoreFrom(save.passage, save.vars, save.stats));
     }
 
     // Fresh start — clear save so Continue doesn't reappear until progress is made
@@ -225,12 +242,14 @@
     closeBtn.addEventListener('click', () => overlay.classList.remove('open'));
     overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('open'); });
 
-    const hardModeRows = ['s-row-lock-speed', 's-row-no-pauses', 's-row-skip-effects', 's-row-skip-format'];
+    const hardModeRows = ['s-row-lock-speed', 's-row-no-pauses', 's-row-soft-start', 's-row-skip-effects', 's-row-skip-format'];
 
     function syncPanelToSettings(s) {
       document.getElementById('s-light-mode').checked    = !s.darkMode;
       document.getElementById('s-anchor').checked        = s.anchorLetter;
       document.getElementById('s-pin-words').checked     = !!s.pinWords;
+      document.getElementById('s-soft-start').checked    = !!s.softStart;
+      document.getElementById('s-show-stats').checked    = !!s.showStats;
       document.getElementById('s-lock-speed').checked    = s.lockSpeed;
       document.getElementById('s-no-pauses').checked     = s.noPauses;
       document.getElementById('s-skip-effects').checked  = s.skipEffects;
@@ -279,6 +298,9 @@
         darkMode:       !document.getElementById('s-light-mode').checked,
         anchorLetter:   document.getElementById('s-anchor').checked,
         pinWords:       document.getElementById('s-pin-words').checked,
+        softStart:      document.getElementById('s-soft-start').checked,
+        showStats:      document.getElementById('s-show-stats').checked,
+        speedOffset:    engine.settings.speedOffset || 0,
         pauseIntensity: Number(document.querySelector('input[name="pauseIntensity"]:checked')?.value ?? 1),
         startingSpeed:  speedEl ? Number(speedEl.value) : engine.settings.startingSpeed,
         lockSpeed:      document.getElementById('s-lock-speed').checked,
@@ -306,7 +328,7 @@
       onSettingChange();
     });
 
-    ['s-light-mode', 's-anchor', 's-pin-words', 's-lock-speed', 's-no-pauses',
+    ['s-light-mode', 's-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
      's-skip-effects', 's-skip-format', 's-show-progress', 's-high-contrast'].forEach(id => {
       document.getElementById(id).addEventListener('change', onSettingChange);
     });

@@ -6,3 +6,12 @@ Things to check by playing through the stories.
 
 - [ ] **Paragraph pauses may feel sluggish.** Every line in the stories counts as a paragraph, because they all have blank lines between them, so the ×2.2 pause hits often. If it feels sluggish, lower `PAUSE_FACTORS.paragraph` at the top of `engine.js`, not the Natural pacing strength setting.
 - [ ] **Focus colour inside `==highlighted==` words.** The focus letter doesn't stand out, because highlighted text already uses the same accent colour (`--highlight-text` = `--accent`). This was true before v2.1.0 too. Decide whether the focus letter needs a different colour inside `mark`.
+
+## v2.2.0 — Soft start, live speed control, reading stats
+
+- [ ] **Soft start feel.** After every pause, choice and countdown, the first three words slow down (×1.6/×1.3/×1.1). Check it feels like settling in, not a stumble. The factors are `SOFT_START_FACTORS` at the top of `engine.js`.
+- [ ] **Swipe on a real phone/tablet.** Swipe up = faster, down = slower (40px minimum, mostly vertical); tap = pause. Only tested with simulated touch events. Check that iOS Safari doesn't scroll or bounce the page, and that a slightly wobbly tap still counts as a tap.
+- [ ] **▲ / ▼ buttons on touch.** The buttons in the header are small; check they're easy to hit.
+- [ ] **Long words on a phone with Fixed focus point on.** A long word can get quite small (~17px for "incomprehensibilities" at 375px wide), because a pinned word needs room for its longer side on both sides of the centre. Decide whether that's acceptable or whether very long words should unpin.
+- [ ] **Stats card then choices.** At each ending, the stats card waits for a click before the *Play again* choice appears. Check that flow feels right versus showing both together.
+- [ ] **Effective WPM looks low.** It includes natural-pacing and soft-start time, so it comes out below the WPM setting (e.g. 259 effective at 325–425 WPM in the forest story). Decide whether that's the number you want to show.

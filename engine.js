@@ -1,13 +1,16 @@
 // RSVP Story Engine
-// Version 2.1.0
+// Version 2.2.0
 
-const ENGINE_VERSION = '2.1.0';
+const ENGINE_VERSION = '2.2.0';
 
 const SETTINGS_DEFAULTS = {
   darkMode:       true,
   anchorLetter:   false,
   pinWords:       true,
   pauseIntensity: 1,
+  softStart:      true,
+  showStats:      true,
+  speedOffset:    0,
   showProgress:   true,
   textSize:       'medium',
   highContrast:   false,
@@ -32,6 +35,25 @@ const PAUSE_FACTORS = {
 const TRAILING_CLOSERS = `["'”’)\\]]*$`;
 const SENTENCE_END_RE  = new RegExp(`[.!?…]${TRAILING_CLOSERS}`);
 const CLAUSE_END_RE    = new RegExp(`[,;:—–]${TRAILING_CLOSERS}`);
+
+// Soft start: the first words after an interruption (start, pause, choice,
+// countdown) stay up longer so the eye can settle.
+const SOFT_START_FACTORS = [1.6, 1.3, 1.1];
+
+// Live speed changes (↑/↓ keys, on-screen buttons, vertical swipes)
+const SPEED_STEP = 25;
+const SPEED_MIN  = 100;
+const SPEED_MAX  = 1500;
+const SWIPE_MIN_PX = 40;
+
+function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+
+function formatDuration(ms) {
+  const total = Math.round(ms / 1000);
+  const m = Math.floor(total / 60);
+  const sec = String(total % 60).padStart(2, '0');
+  return `${m}:${sec}`;
+}
 
 const ENTITY_RE = /^&(#\d+|#x[\da-f]+|\w+);/i;
 
@@ -152,8 +174,14 @@ class RSVPParser {
     while (i < lines.length) {
       const line = lines[i].trim();
 
-      // Skip settings block (but not {choices...} or {set...})
-      if (line.match(/^\{[^}]+\}$/) && !line.startsWith('{choices') && !line.startsWith('{set') && !line.startsWith('{if') && !line.startsWith('{/if')) {
+      // Skip settings block (but not {choices...}, {set...}, {if...} or {stats})
+      if (line.match(/^\{[^}]+\}$/) && !line.startsWith('{choices') && !line.startsWith('{set') && !line.startsWith('{if') && !line.startsWith('{/if') && line !== '{stats}') {
+        i++; continue;
+      }
+
+      // Reading stats card {stats}
+      if (line === '{stats}') {
+        passage.segments.push({ type: 'stats' });
         i++; continue;
       }
 
@@ -322,6 +350,15 @@ class RSVPEngine {
     this.atStart = true;
     this.currentSpeed = 300;
 
+    // reading stats: words shown and active reading time (excludes pauses,
+    // choices and countdowns); clockStart is set while words are flowing
+    this.stats = { words: 0, ms: 0 };
+    this.clockStart = null;
+    this.statsShown = false;
+
+    // soft start: index into SOFT_START_FACTORS, reset on each interruption
+    this.rampStep = 0;
+
     // v1.2: variable store (recognised by parser but not yet evaluated by engine)
     this.vars = {};
 
@@ -353,6 +390,8 @@ class RSVPEngine {
     this.pauseHint = document.getElementById('pause-hint');
     this.countdownEl = document.getElementById('countdown-display');
     this.startOverlay = document.getElementById('start-overlay');
+    this.speedUpBtn = document.getElementById('speed-up');
+    this.speedDownBtn = document.getElementById('speed-down');
 
     const cornerEl = document.getElementById('corner-tl');
     if (cornerEl) cornerEl.textContent = `RSVP//ENGINE v${ENGINE_VERSION}`;
@@ -394,13 +433,40 @@ class RSVPEngine {
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         this.handleInteract();
+      } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+        e.preventDefault();
+        this.adjustSpeed(e.code === 'ArrowUp' ? 1 : -1);
       }
     });
 
     this.wordStageEl.addEventListener('click', () => this.handleInteract());
+
+    // Tap = pause/resume; vertical swipe = faster (up) / slower (down)
+    let touchStart = null;
+    this.wordStageEl.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0];
+      touchStart = { x: t.clientX, y: t.clientY };
+    }, { passive: true });
     this.wordStageEl.addEventListener('touchend', e => {
       e.preventDefault();
+      const t = e.changedTouches[0];
+      const dx = touchStart ? t.clientX - touchStart.x : 0;
+      const dy = touchStart ? t.clientY - touchStart.y : 0;
+      touchStart = null;
+      if (Math.abs(dy) >= SWIPE_MIN_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        this.adjustSpeed(dy < 0 ? 1 : -1);
+        return;
+      }
+      if (Math.abs(dx) >= SWIPE_MIN_PX || Math.abs(dy) >= SWIPE_MIN_PX) return; // stray swipe: ignore
       this.handleInteract();
+    });
+
+    [[this.speedUpBtn, 1], [this.speedDownBtn, -1]].forEach(([btn, dir]) => {
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        this.adjustSpeed(dir);
+        btn.blur(); // keep Space as pause/resume, not "press this button again"
+      });
     });
 
     document.getElementById('start-btn').addEventListener('click', () => {
@@ -429,6 +495,7 @@ class RSVPEngine {
   }
 
   pause() {
+    this.interruptReading();
     this.paused = true;
     this.wordEl.classList.add('paused');
     this.pauseHint.classList.add('visible');
@@ -467,14 +534,15 @@ class RSVPEngine {
     this.wordEl.classList.remove('paused', 'rsvp-choice');
     this.wordStageEl.style.display = 'flex';
 
+    // Back at the first passage (fresh start or "play again"): stats restart
+    if (name === this.firstPassage) this.resetStats();
+
     this.currentPassage = passage;
     this.currentPassageName = name;
     this.segIndex = 0;
     this.wordIndex = 0;
-    const baseSpeed = this.settings.hardMode ? 900 : this.settings.startingSpeed;
-    this.currentSpeed = (this.settings.hardMode || this.settings.lockSpeed)
-      ? baseSpeed
-      : (passage.settings.speed || baseSpeed);
+    this.statsShown = false;
+    this.refreshSpeed();
     this.currentSegments = structuredClone(passage.segments);
 
     this.choicesEl.innerHTML = '';
@@ -484,23 +552,116 @@ class RSVPEngine {
     this.countdownEl.style.display = 'none';
 
     this.passageNameEl.textContent = name;
-    this.updateSpeedDisplay();
 
     if (typeof this.settings.onPassageLoad === 'function') {
-      this.settings.onPassageLoad(name, { ...this.vars });
+      this.settings.onPassageLoad(name, { ...this.vars }, this.getStats());
     }
 
     this.processNext();
   }
 
-  restoreFrom(passageName, savedVars) {
+  restoreFrom(passageName, savedVars, savedStats) {
     Object.assign(this.vars, savedVars || {});
     this.startOverlay.style.display = 'none';
     this.loadPassage(passageName);
+    // Added after loading, since loading the first passage resets stats
+    if (savedStats) {
+      this.stats.words += Number(savedStats.words) || 0;
+      this.stats.ms += Number(savedStats.ms) || 0;
+    }
   }
 
   updateSpeedDisplay() {
-    this.speedEl.textContent = `${this.currentSpeed} WPM`;
+    const offset = this.speedLocked() ? 0 : (this.settings.speedOffset || 0);
+    const tag = offset ? ` (${offset > 0 ? '+' : ''}${offset})` : '';
+    this.speedEl.textContent = `${this.currentSpeed} WPM${tag}`;
+    const locked = this.speedLocked();
+    [this.speedUpBtn, this.speedDownBtn].forEach(b => b && b.classList.toggle('locked', locked));
+  }
+
+  // ── Speed ───────────────────────────────────
+
+  speedLocked() {
+    return !!(this.settings.hardMode || this.settings.lockSpeed);
+  }
+
+  // Each passage's own {speed:} plus the reader's offset, so author pacing
+  // (a slow passage vs a fast one) keeps its shape when the reader adjusts.
+  refreshSpeed() {
+    const base = this.settings.hardMode ? 900 : this.settings.startingSpeed;
+    if (this.speedLocked()) {
+      this.currentSpeed = base;
+    } else {
+      const passageSpeed = this.currentPassage?.settings.speed || base;
+      this.currentSpeed = clamp(passageSpeed + (this.settings.speedOffset || 0), SPEED_MIN, SPEED_MAX);
+    }
+    this.updateSpeedDisplay();
+  }
+
+  adjustSpeed(direction) {
+    if (this.speedLocked()) {
+      this.notify(this.settings.hardMode ? 'SPEED IS FIXED IN HARD MODE' : 'SPEED IS LOCKED IN SETTINGS', 1200);
+      return;
+    }
+    const passageSpeed = this.currentPassage?.settings.speed || this.settings.startingSpeed;
+    const target = clamp(this.currentSpeed + direction * SPEED_STEP, SPEED_MIN, SPEED_MAX);
+    this.settings.speedOffset = target - passageSpeed;
+    this.refreshSpeed();
+    this.notify(`${direction > 0 ? '▲' : '▼'} ${this.currentSpeed} WPM`, 900);
+    if (typeof this.settings.onSpeedOffsetChange === 'function') {
+      this.settings.onSpeedOffsetChange(this.settings.speedOffset);
+    }
+  }
+
+  // ── Reading clock, soft start & stats ───────
+
+  startReadingClock() {
+    if (this.clockStart === null) this.clockStart = performance.now();
+  }
+
+  // Called whenever word flow stops for the reader (pause, choice, countdown,
+  // stats card, end of passage): banks reading time and re-arms soft start.
+  interruptReading() {
+    if (this.clockStart !== null) {
+      this.stats.ms += performance.now() - this.clockStart;
+      this.clockStart = null;
+    }
+    this.rampStep = 0;
+  }
+
+  softStartFactor() {
+    if (!this.settings.softStart || this.settings.hardMode) return 1;
+    const f = SOFT_START_FACTORS[this.rampStep] ?? 1;
+    this.rampStep++;
+    return f;
+  }
+
+  resetStats() {
+    this.stats = { words: 0, ms: 0 };
+    this.clockStart = null;
+  }
+
+  getStats() {
+    const ms = this.stats.ms + (this.clockStart !== null ? performance.now() - this.clockStart : 0);
+    return { words: this.stats.words, ms: Math.round(ms) };
+  }
+
+  // Render the stats card in the word stage. Returns false if stats are off.
+  showStats() {
+    this.interruptReading();
+    this.statsShown = true;
+    if (!this.settings.showStats) return false;
+    const { words, ms } = this.getStats();
+    const wpm = ms >= 1000 ? Math.round(words / (ms / 60000)) : '—';
+    this.unpinWord();
+    this.wordEl.classList.remove('paused', 'flashing', 'rsvp-choice');
+    this.wordEl.innerHTML = `
+      <div class="stats-card">
+        <div class="stats-item"><span class="stats-value">${words.toLocaleString()}</span><span class="stats-label">words read</span></div>
+        <div class="stats-item"><span class="stats-value">${formatDuration(ms)}</span><span class="stats-label">reading time</span></div>
+        <div class="stats-item"><span class="stats-value">${wpm}</span><span class="stats-label">effective WPM</span></div>
+      </div>`;
+    return true;
   }
 
   updateProgress() {
@@ -536,6 +697,7 @@ class RSVPEngine {
         this.segIndex++;
         this.updateProgress();
         if (this.settings.hardMode || this.settings.noPauses) { this.processNext(); return; }
+        this.interruptReading();
         this.wordEl.classList.add('paused');
         this.pauseHint.classList.add('visible');
         this.paused = true;
@@ -546,6 +708,7 @@ class RSVPEngine {
         this.segIndex++;
         this.updateProgress();
         if (this.settings.hardMode || this.settings.skipEffects) { this.processNext(); return; }
+        this.interruptReading();
         this.showCountdown(seg.sequence, () => this.processNext());
         return;
       }
@@ -558,11 +721,21 @@ class RSVPEngine {
       if (seg.type === 'choices') {
         this.segIndex++;
         this.updateProgress();
+        this.interruptReading();
         if (seg.mode === 'rsvp') {
           this.showChoicesRsvp(seg);
         } else {
           this.showChoices(seg);
         }
+        return;
+      }
+
+      if (seg.type === 'stats') {
+        this.segIndex++;
+        this.updateProgress();
+        if (!this.showStats()) { this.processNext(); return; }
+        this.paused = true;
+        this.pauseHint.classList.add('visible');
         return;
       }
 
@@ -588,16 +761,22 @@ class RSVPEngine {
       this.wordIndex = 0;
       this.updateProgress();
       this.processNext();
+    } else if (!this.statsShown) {
+      // Dead end: the passage ran out with no jump or choices — the story is over
+      this.showStats();
     }
   }
 
   showWord(token, lineEnd = false, paragraphEnd = false) {
     this.wordEl.classList.remove('flashing');
+    this.stats.words++;
+    this.startReadingClock();
+    const ramp = this.softStartFactor();
 
     if (!(this.settings.hardMode || this.settings.skipEffects) && token.spelled) {
       this.spellWord(token, () => {
         const pause = this.pauseMultiplier(this.resolveVars(token.rawText), lineEnd, paragraphEnd);
-        const delay = this.wpmToMs(this.currentSpeed, null, pause);
+        const delay = this.wpmToMs(this.currentSpeed, null, pause * ramp);
         this.wordTimeout = setTimeout(() => this.processNext(), delay);
       });
       return;
@@ -612,7 +791,7 @@ class RSVPEngine {
       ? this.currentSpeed
       : this.currentSpeed + (token.wpmBoost || 0);
     const pause = this.pauseMultiplier(htmlToPlain(display), lineEnd, paragraphEnd);
-    let delay = this.wpmToMs(speed, token.rawText, pause);
+    let delay = this.wpmToMs(speed, token.rawText, pause * ramp);
 
     if (!(this.settings.hardMode || this.settings.skipEffects) && token.flash) {
       this.wordEl.classList.add('flashing');
@@ -629,7 +808,7 @@ class RSVPEngine {
     const el = this.wordEl;
     const plain = htmlToPlain(html);
     if (!plain.length) {
-      el.classList.remove('pinned');
+      this.unpinWord();
       el.innerHTML = html;
       return;
     }
@@ -637,9 +816,13 @@ class RSVPEngine {
     const idx = focusIndex(plain);
     const [before, focus, after] = splitHtmlAt(html, idx);
     const longerSide = Math.max(idx, plain.length - idx - 1);
+    const pinned = !!this.settings.pinWords;
 
-    el.classList.toggle('pinned', !!this.settings.pinWords);
-    el.style.setProperty('--w-ch', 2 * longerSide + 1);
+    // --w-ch: width in characters the word needs, which CSS uses to shrink
+    // long words to fit (pinned words need room for the longer side twice)
+    el.classList.toggle('pinned', pinned);
+    el.classList.add('fit');
+    el.style.setProperty('--w-ch', pinned ? 2 * longerSide + 1 : plain.length);
     el.innerHTML =
       `<span class="w-left">${before}</span>` +
       `<span class="w-focus${highlight ? ' anchor-letter' : ''}">${focus}</span>` +
@@ -647,12 +830,14 @@ class RSVPEngine {
   }
 
   unpinWord() {
-    this.wordEl.classList.remove('pinned');
+    this.wordEl.classList.remove('pinned', 'fit');
   }
 
   spellWord(token, callback) {
     const plainText = token.rawText || token.html.replace(/<[^>]+>/g, '');
     this.unpinWord();
+    this.wordEl.classList.add('fit');
+    this.wordEl.style.setProperty('--w-ch', plainText.length || 1);
     this.wordEl.innerHTML = '';
     this.wordEl.classList.add('spelling');
     let i = 0;
@@ -697,6 +882,7 @@ class RSVPEngine {
     const { choices } = seg;
     if (!choices || !choices.length) { this.processNext(); return; }
     const choiceSpeed = this.settings.hardMode ? (this.settings.hardModeChoiceSpeed || 450) : this.currentSpeed;
+    this.interruptReading();
 
     this.wordEl.innerHTML = '';
     this.choicesEl.innerHTML = '';
@@ -913,13 +1099,7 @@ class RSVPEngine {
 
   applySettings(patch) {
     this.settings = { ...this.settings, ...patch };
-    if (this.currentPassage) {
-      const baseSpeed = this.settings.hardMode ? 900 : this.settings.startingSpeed;
-      this.currentSpeed = (this.settings.hardMode || this.settings.lockSpeed)
-        ? baseSpeed
-        : (this.currentPassage.settings.speed || baseSpeed);
-      this.updateSpeedDisplay();
-    }
+    this.refreshSpeed();
   }
 
   wpmToMs(wpm, text, pauseMultiplier = 1) {
