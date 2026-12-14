@@ -982,7 +982,7 @@ The eye was watching.
 You were **not**.
 {/if}
 
-___
+{stats}
 
 {choices}
 [Read again]<<intro>>

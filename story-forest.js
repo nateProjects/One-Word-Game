@@ -52,6 +52,8 @@ ___
 
 **YOU WIN!**
 
+{stats}
+
 {choices}
 [Play again]<<intro>>
 {/choices}
@@ -79,6 +81,8 @@ They guide you to a hidden cottage where a kind **wizard** gives you shelter.
 ___
 
 **YOU WIN!**
+
+{stats}
 
 {choices}
 [Play again]<<intro>>

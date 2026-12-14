@@ -15,6 +15,16 @@ Text is displayed one word at a time at a configurable speed (measured in words 
 
 Stories are written in plain text using a lightweight markup language described below.
 
+### Controls
+
+| Action | Keyboard | Touch / mouse |
+|--------|----------|---------------|
+| Pause / resume | Space or Enter | Tap or click the word |
+| Faster / slower (±25 WPM) | ↑ / ↓ | Swipe up / down on the word, or the ▲ / ▼ buttons by the speed readout |
+| Pick a choice | ↑ ↓ ← → then Enter, or 1–9 | Tap the choice |
+
+Speed changes are an offset on each passage's own `{speed:}`, so a slow passage stays slower than a fast one. The offset shows in the header, e.g. `325 WPM (+25)`, and is remembered between sessions. Speed can't be changed in hard mode or when *Lock at this speed* is on.
+
 ---
 
 ## Quick Start
@@ -64,6 +74,7 @@ index.html?story=telltale
 | `___` | Pause point — waits for click/spacebar to continue |
 | `<<destination>>` | Jump to a named passage |
 | `%%comment%%` | Comment — ignored during playback |
+| `{stats}` | Show the reading stats card (words read, reading time, effective WPM); waits for click/spacebar |
 
 ### Text Formatting
 
@@ -129,6 +140,12 @@ Each word is drawn as *before · focus letter · after*. The focus letter is the
 
 Only the largest factor applies. Natural pacing is off in hard mode.
 
+**Soft start** (on by default) eases you in: the first three words after starting, resuming, a `___` pause, a choice or a countdown stay up ×1.6, ×1.3 and ×1.1 as long. A plain `<<jump>>` between passages doesn't count as an interruption. Soft start is off in hard mode.
+
+### Reading Stats
+
+Put `{stats}` in an ending passage to show a card with **words read**, **reading time** and **effective WPM**. Reading time counts only while words are on screen: time spent at pauses, choices and countdowns isn't counted, but natural pacing and soft start are. A passage that runs out with no jump or choices shows the card automatically. Stats restart when the story returns to its first passage (*Play again*), are kept in the save slot, and can be turned off in settings.
+
 ### Speed Reference
 
 | WPM | Feel |
@@ -192,6 +209,8 @@ const engine = new RSVPEngine(GAME_TEXT, { hardMode: true });
 | Spell-out `!!word!!` | Letter-by-letter animation | Shown as regular word |
 | Speed boost `^^word^^` | Adds WPM | Ignored |
 | Natural pacing | Per setting | Off |
+| Soft start | Per setting | Off |
+| Live speed changes (↑/↓, swipe) | Allowed | Disabled |
 | Countdown `##countdown##` | Plays sequence | Skipped |
 | Pause points `___` | Waits for click/space | Skipped — flows through |
 | RSVP choices | 3 cycles before random pick | 2 cycles before random pick |
@@ -345,6 +364,9 @@ ___
 | Arrow-key choice navigation | ✅ Complete |
 | Save / load progress | ✅ Complete |
 | Multiple themes (light, dark, high contrast) | ✅ Complete |
+| Soft start | ✅ Complete |
+| Live speed control (keys, buttons, swipe) | ✅ Complete |
+| End-of-story reading stats `{stats}` | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -353,6 +375,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.2.0 | Soft start: the first three words after an interruption stay up longer (×1.6/×1.3/×1.1); on by default. Live speed control: ↑/↓ keys, on-screen ▲/▼ buttons and vertical swipes change speed by 25 WPM as an offset on each passage's speed, remembered between sessions. Reading stats: `{stats}` markup shows words read, active reading time and effective WPM; shown automatically at dead-end passages; saved with progress. Shrink-to-fit now also applies when *Fixed focus point* is off and to spelled-out words. All three stories end with `{stats}`. |
 | v2.1.0 | Fixed focus point: each word is split around its optimal recognition point, which stays pinned to the centre line between guide ticks. Long words shrink to fit. The anchor highlight now uses the same focus letter, and now also shows in hard mode, with *Skip formatting*, and on `{{var}}` words. Natural pacing: extra display time at sentence and clause ends, numbers, line ends and paragraph breaks, with Off/Light/Normal/Strong strength. Single `!` punctuation is no longer dropped in plain-text modes. Words inside `{if}` blocks now inherit the passage's `anchor` and `speed`. |
 | v2.0.0 | Auto-save progress: passage name and variable state saved to localStorage on every passage transition (`rsvp-save-{storyId}` key). Start screen shows CONTINUE ▶ (filled, primary) if a valid save exists for the current story, alongside BEGIN ▶ (outlined, fresh start). BEGIN clears the save. Each story has its own independent save slot. |
 | v1.9.0 | Touch / mobile support: `touchend` handlers on word stage and rotating choice, `touch-action: manipulation` removes 300ms tap delay, `overscroll-behavior: none` prevents iOS bounce, `-webkit-tap-highlight-color` suppressed, responsive layout for small screens. High contrast theme: black/white/yellow palette, no scanlines, all animations suppressed; toggle in settings panel; applied on launcher too. |
