@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.7.1
+// Version 2.8.0
 
-const ENGINE_VERSION = '2.7.1';
+const ENGINE_VERSION = '2.8.0';
 
 const SETTINGS_DEFAULTS = {
   theme:          'system',   // 'system' | 'dark' | 'light'
@@ -22,6 +22,7 @@ const SETTINGS_DEFAULTS = {
   difficulty:     'normal',   // 'easy' | 'normal' | 'hard'
   wordsPerStep:   1,          // 1–3 words shown together
   contextWords:   false,      // faded previous/next word either side
+  quizMode:       true,       // comprehension questions on (false = reading mode)
 };
 
 // Pure logic (parser, timing, speed, variables) lives in rsvp-core.js, which
@@ -46,6 +47,7 @@ class RSVPEngine {
     this.title = parsed.title;
     this.passages = parsed.passages;
     this.firstPassage = Object.keys(this.passages)[0] || null;
+    this.contents = storyContents(this.passages);   // chapters, for the contents panel
 
     this.currentPassage = null;
     this.segIndex = 0;
@@ -267,6 +269,7 @@ class RSVPEngine {
     this.statsShown = false;
     this.refreshSpeed();
     this.currentSegments = structuredClone(passage.segments);
+    this.vars[QUIZ_VAR] = this.settings.quizMode !== false;   // fresh on every passage
 
     this.choicesEl.innerHTML = '';
     this.rotatingEl.style.display = 'none';
@@ -274,14 +277,37 @@ class RSVPEngine {
     this.instructionsEl.innerHTML = '';
     this.countdownEl.style.display = 'none';
 
-    // Header label: the passage's {place: ...} if it has one, else its name
-    this.passageNameEl.textContent = this.currentPassage.settings.place || name;
+    this.passageNameEl.textContent = this.passageLabel(name);
 
     if (typeof this.settings.onPassageLoad === 'function') {
       this.settings.onPassageLoad(name, { ...this.vars }, this.getStats());
     }
 
     this.processNext();
+  }
+
+  // ── Chapters ────────────────────────────────
+
+  // What to call a passage in the header and on Continue: its {place: ...},
+  // else the chapter it's in, else its own name.
+  passageLabel(name) {
+    const passage = this.passages[name];
+    if (passage?.settings.place) return passage.settings.place;
+    const chapter = this.contents.chapters[this.contents.chapterOf[name]];
+    return chapter ? chapter.title : name;
+  }
+
+  // Index of the chapter being read, or -1 (no chapters, or before the first).
+  currentChapter() {
+    return this.contents.chapterOf[this.currentPassageName] ?? -1;
+  }
+
+  goToChapter(index) {
+    const chapter = this.contents.chapters[index];
+    if (!chapter) return;
+    this.startOverlay.style.display = 'none';
+    this.interruptReading();
+    this.loadPassage(chapter.passage);
   }
 
   restoreFrom(passageName, savedVars, savedStats) {
@@ -878,6 +904,7 @@ class RSVPEngine {
   applySettings(patch) {
     this.settings = { ...this.settings, ...patch };
     this.settings.hardMode = readingMode(this.settings).hard;
+    this.vars[QUIZ_VAR] = this.settings.quizMode !== false;
     this.refreshSpeed();
   }
 

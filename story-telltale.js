@@ -1,11 +1,12 @@
 // The Tell-Tale Heart — Edgar Allan Poe (1843) — Public Domain
 // Adapted for the RSVP Story Engine with comprehension questions
+// (skipped in reading mode: see {if: !quiz_mode} before each question)
 
 const GAME_TEXT = `
 # The Tell-Tale Heart
 
 ###intro###
-{speed: 300, anchor: yes}
+{speed: 300, anchor: yes, chapter: The Eye}
 {set: score = 0}
 
 ==TRUE!==
@@ -96,6 +97,9 @@ Now, you may think me mad.
 
 But consider.
 
+{if: !quiz_mode}
+<<chapter-2>>
+{/if}
 {choices}
 [What first troubled the narrator?]<<q1-prompt>>
 {/choices}
@@ -140,7 +144,7 @@ about the old man?
 %% ── CHAPTER 2: THE VIGIL ──────────────────── %%
 
 ###chapter-2###
-{speed: 320, anchor: yes}
+{speed: 320, anchor: yes, chapter: The Vigil}
 
 You fancy me mad.
 
@@ -248,6 +252,9 @@ to suspect that every night, just at **midnight**,
 
 I looked in upon him while he slept.
 
+{if: !quiz_mode}
+<<chapter-3>>
+{/if}
 {choices}
 [A question about the vigil]<<q2-prompt>>
 {/choices}
@@ -292,7 +299,7 @@ And so the work could not be done.
 %% ── CHAPTER 3: THE EIGHTH NIGHT ──────────── %%
 
 ###chapter-3###
-{speed: 340, anchor: yes}
+{speed: 340, anchor: yes, chapter: The Eighth Night}
 
 Upon the eighth night I was more than usually **cautious**
 
@@ -580,6 +587,9 @@ I had been too wary for that.
 
 A tub had caught all.
 
+{if: !quiz_mode}
+<<chapter-4>>
+{/if}
 {choices}
 [A question about the concealment]<<q3-prompt>>
 {/choices}
@@ -624,7 +634,7 @@ anything **wrong**.
 %% ── CHAPTER 4: THE POLICE ─────────────────── %%
 
 ###chapter-4###
-{speed: 320, anchor: yes}
+{speed: 320, anchor: yes, chapter: The Police}
 
 When I had made an end of these labours,
 
@@ -708,6 +718,9 @@ They sat, and while I answered cheerily,
 
 they chatted of ==familiar things==.
 
+{if: !quiz_mode}
+<<chapter-5>>
+{/if}
 {choices}
 [A question about the police]<<q4-prompt>>
 {/choices}
@@ -750,7 +763,7 @@ to **search the premises**.
 %% ── CHAPTER 5: THE CONFESSION ─────────────── %%
 
 ###chapter-5###
-{speed: 300, anchor: yes}
+{speed: 300, anchor: yes, chapter: The Confession}
 
 But, ere long, I felt myself getting **pale**
 
@@ -898,6 +911,9 @@ here, here! —*
 
 *It is the ==beating of his hideous heart!=="*
 
+{if: !quiz_mode}
+<<ending>>
+{/if}
 {choices}
 [One final question]<<q5-prompt>>
 {/choices}
@@ -956,6 +972,7 @@ ___
 
 ___
 
+{if: quiz_mode}
 You scored {{score}} out of 5.
 
 {if: score >= 4}
@@ -980,6 +997,7 @@ Perhaps the narrator's ==anxiety== was contagious.
 The eye was watching.
 
 You were **not**.
+{/if}
 {/if}
 
 {stats}

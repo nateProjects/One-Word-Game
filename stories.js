@@ -1,5 +1,6 @@
 // Story manifest — add an entry here for each story file.
 // The story file must be named story-{id}.js and export GAME_TEXT.
+// quiz: true marks a story with comprehension questions that can be skipped.
 
 const STORY_MANIFEST = [
   {
@@ -12,7 +13,8 @@ const STORY_MANIFEST = [
     id:      'telltale',
     title:   'The Tell-Tale Heart',
     tagline: 'Edgar Allan Poe · 1843 · Public Domain',
-    meta:    '~15 min · 5 comprehension questions',
+    meta:    '~15 min · 5 chapters · optional questions',
+    quiz:    true,     // has comprehension questions: card offers Read / Read + quiz
   },
   {
     id:      'fight',

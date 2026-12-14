@@ -11,6 +11,7 @@ const {
   formatDuration, effectiveWpm, htmlToPlain, focusIndex, splitHtmlAt,
   readingSpeedOf, clampReadingSpeed, passageWpm, nextReadingSpeed,
   wordDelayMs, pauseMultiplier, softStartFactor,
+  QUIZ_VAR, storyContents,
   readingMode, chunkLength, chunkLine, chunkDelayMs, neighbourWords,
   resolveRhs, evalSet, evalCondition, resolveVars, RSVPParser,
 } = core;
@@ -311,6 +312,66 @@ test('spell-out and flash markers allow punctuation outside them', () => {
     ['fox', true, false],
     ['plain!', false, false],
   ]);
+});
+
+test('chapters: names (quoted if they contain commas) and the contents list', () => {
+  const { passages } = new RSVPParser().parse([
+    '###opening###', '{speed: 250, chapter: "Book One, Chapter I"}', 'one two three',
+    '###aside###', 'four',
+    '###later###', '{place: The Lake, chapter: The End}', 'five six',
+  ].join('\n'));
+  assert.equal(passages.opening.settings.chapter, 'Book One, Chapter I');
+  assert.equal(passages.opening.settings.speed, 250);
+  assert.equal(passages.later.settings.place, 'The Lake');
+  const { chapters, chapterOf } = storyContents(passages);
+  assert.deepEqual(chapters, [
+    { title: 'Book One, Chapter I', passage: 'opening', words: 4 },   // runs on into "aside"
+    { title: 'The End', passage: 'later', words: 2 },
+  ]);
+  assert.deepEqual(chapterOf, { opening: 0, aside: 0, later: 1 });
+  assert.deepEqual(storyContents(new RSVPParser().parse('###a###\nhi').passages).chapters, []);
+});
+
+// Play a story to its end, always taking the first choice, with quiz_mode set
+// as the engine sets it. Returns the passages visited.
+function walk(passages, quizMode) {
+  const vars = {};
+  const visited = [];
+  let name = Object.keys(passages)[0];
+  for (let guard = 0; guard < 500; guard++) {
+    visited.push(name);
+    vars[QUIZ_VAR] = quizMode;
+    const segs = structuredClone(passages[name].segments);
+    let next = null;
+    for (let i = 0; i < segs.length && !next; i++) {
+      const seg = segs[i];
+      if (seg.type === 'set') evalSet(vars, seg.expr);
+      if (seg.type === 'if' && evalCondition(vars, seg.condition)) segs.splice(i + 1, 0, ...seg.segments);
+      if (seg.type === 'jump') next = seg.dest;
+      if (seg.type === 'choices') {
+        if (seg.choices[0].dest === Object.keys(passages)[0]) return visited;   // "Read again"
+        next = seg.choices[0].dest;
+      }
+    }
+    if (!next) return visited;
+    name = next;
+  }
+  throw new Error('story never ended');
+}
+
+test('The Tell-Tale Heart: reading mode skips every question, quiz mode asks them all', () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'story-telltale.js'), 'utf8') + ';this.T = GAME_TEXT', ctx);
+  const { passages } = new RSVPParser().parse(ctx.T);
+  assert.equal(storyContents(passages).chapters.length, 5);
+
+  const reading = walk(passages, false);
+  assert.deepEqual(reading, ['intro', 'chapter-2', 'chapter-3', 'chapter-4', 'chapter-5', 'ending']);
+
+  const quiz = walk(passages, true);
+  for (let q = 1; q <= 5; q++) assert.ok(quiz.includes(`q${q}-prompt`), `quiz mode should ask question ${q}`);
+  assert.equal(quiz.at(-1), 'ending');
 });
 
 test('every story in the manifest parses, and every choice and jump leads somewhere', () => {
