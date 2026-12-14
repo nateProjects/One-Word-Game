@@ -1,0 +1,4 @@
+{
+  "ios": { "platform": "ios", "store": "app-store" },
+  "android": { "platform": "android", "store": "google-play" }
+}
