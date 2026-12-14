@@ -3,6 +3,10 @@ RSVP Based Rapid Reading Game
 
 > An interactive fiction engine that delivers stories one word at a time.
 
+**▶ Play it: [nateprojects.github.io/One-Word-Game](https://nateprojects.github.io/One-Word-Game/)**. Works on desktop and phones, and can be installed as an offline app.
+
+![The reading view: each word appears in turn with its focus letter pinned between two guide ticks](docs/demo.gif)
+
 RSVP (Rapid Serial Visual Presentation) is a reading technique where words are shown individually in rapid succession, keeping the eye fixed in one place. This engine turns that into a game mechanic — stories unfold word by word, with branching choices, timed decisions, and expressive text effects built into a simple markup language.
 
 Everything runs in the browser with no dependencies and no build step. Open the files directly to play, or serve them over HTTPS to install it on a phone as an offline app.
@@ -24,9 +28,11 @@ Stories are written in plain text using a lightweight markup language described 
 | Pick a choice | ↑ ↓ ← → then Enter, or 1–9 | Tap the choice |
 | Open / close settings | Esc closes | ⚙ in the header; ✕, tap outside, or the back button/gesture closes |
 
-**On phones and tablets:** switching apps, locking the screen or switching tabs pauses the story on the current word, and choice timers, countdowns and RSVP choices wait until you're back. While words are playing the screen is kept awake, so it doesn't dim or lock mid-story (where the browser supports the Screen Wake Lock API). The layout follows the browser's address bar as it shows and hides, and keeps clear of notches and the home indicator.
+**On phones and tablets:** the first few times you open a story, the start screen shows a short "tap to pause · swipe to change speed" hint, until you've used a swipe or the ▲/▼ buttons. Switching apps, locking the screen or switching tabs pauses the story on the current word, and choice timers, countdowns and RSVP choices wait until you're back. While words are playing the screen is kept awake, so it doesn't dim or lock mid-story (where the browser supports the Screen Wake Lock API). The layout follows the browser's address bar as it shows and hides, keeps clear of notches and the home indicator, and tightens up in landscape so questions and the start screen fit.
 
-Speed changes are an offset on each passage's own `{speed:}`, so a slow passage stays slower than a fast one. The offset shows in the header, e.g. `325 WPM (+25)`, and is remembered between sessions. Speed can't be changed in hard mode or when *Lock at this speed* is on.
+**Reading speed** is your baseline, set on the story list, in settings, or live with ↑/↓, swipes or ▲/▼. It's remembered between sessions. A passage without its own `{speed:}` plays at exactly your reading speed; passages with one scale in proportion, so a scene the author made slower stays slower. For example, at a reading speed of 600, a `{speed: 260}` passage plays at 520 WPM and a `{speed: 340}` passage at 680. The header shows the current passage's speed. *Lock* plays every passage at exactly your reading speed; hard mode fixes everything at 900 WPM.
+
+**Theme** follows your device's light/dark setting by default, and animations switch off when the device's *reduce motion* setting is on.
 
 ---
 
@@ -63,6 +69,7 @@ index.html          — Game shell — loaded by launcher with ?story=<id>
 style.css           — All visual styling
 engine.js           — RSVPParser and RSVPEngine classes (versioned)
 stories.js          — Story manifest (list of available stories)
+settings-store.js   — Shared settings storage and theme handling (launcher + game)
 story-forest.js     — Example story: The Forest Path
 story-telltale.js   — Example story: The Tell-Tale Heart (with comprehension questions)
 story-fight.js      — Example story: The Highwayman (combat demo)
@@ -70,6 +77,7 @@ manifest.webmanifest — Web app manifest (name, icons, colours) for home-screen
 sw.js               — Service worker: offline caching
 fonts/              — Courier Prime and Space Mono (woff2) with their OFL licences
 icons/              — App icons, Apple touch icon and favicon
+docs/demo.gif       — Demo of the reading view (used in this README)
 LICENSE             — Apache License 2.0
 test-game.html      — Legacy single-file version (v1.0, kept for reference)
 ```
@@ -145,7 +153,7 @@ Place a settings block on the first line of a passage:
 
 | Setting | Values | Default | Description |
 |---------|--------|---------|-------------|
-| `speed` | integer (WPM) | 300 | Words per minute for this passage |
+| `speed` | integer (WPM) | 300 | This passage's speed at the default reading speed of 300; scales with the reader's speed |
 | `anchor` | `yes` / `no` | `no` | Highlight the focus letter of each word (about a third of the way in) |
 
 ### Focus Point and Natural Pacing
@@ -186,14 +194,14 @@ Open the settings panel with ⚙ in the game header. Settings are saved in the b
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
-| Light mode | Off | Light theme instead of dark |
+| Theme | System | System (follow the device's light/dark setting), Dark or Light |
 | Anchor letter highlight | Off | Colours the focus letter in passages marked `{anchor: yes}` |
 | Fixed focus point | On | Pins each word's focus letter to the centre line (see [Focus Point](#focus-point-and-natural-pacing)) |
 | Show progress bar | On | Progress through the current passage |
 | High contrast | Off | Black/white/yellow theme with no animations |
 | Text size | M | S / M / L word size |
-| Reading speed (WPM) | 300 | The speed used when *Lock at this speed* is on |
-| Lock at this speed | Off | Ignore each passage's `{speed:}` and read everything at the chosen speed |
+| Reading speed | 300 | Your baseline WPM (100–1000); passage speeds scale with it. Also on the story list |
+| Lock | Off | Ignore each passage's `{speed:}` and read everything at exactly your reading speed |
 | Soft start | On | Ease in after pauses (see [Soft start](#focus-point-and-natural-pacing)) |
 | Show reading stats at the end | On | Show the `{stats}` card |
 | No passage pauses | Off | Skip `___` pause points |
@@ -203,7 +211,7 @@ Open the settings panel with ⚙ in the game header. Settings are saved in the b
 | Minimum word display time | Off | Never show a word for less than 80 / 100 / 120 ms |
 | Hard mode | Off | See [Hard Mode](#hard-mode) |
 
-Live speed changes (↑/↓, swipe, ▲/▼) are saved too, as an offset on each passage's speed.
+Live speed changes (↑/↓, swipe, ▲/▼) change your reading speed and are saved too. Animations also switch off automatically when the device's *reduce motion* setting is on.
 
 ---
 
@@ -250,13 +258,13 @@ Hard mode strips the reading experience down to its most demanding form. Turn it
 
 | Setting | Normal | Hard mode |
 |---------|--------|-----------|
-| Speed | Per-passage `{speed:}` setting | Fixed 900 WPM, always |
+| Speed | Your reading speed, with passages scaled | Fixed 900 WPM, always |
 | Text effects | Bold, italic, highlight, underline, etc. | Plain text only |
 | Spell-out `!!word!!` | Letter-by-letter animation | Shown as regular word |
 | Speed boost `^^word^^` | Adds WPM | Ignored |
 | Natural pacing | Per setting | Off |
 | Soft start | Per setting | Off |
-| Live speed changes (↑/↓, swipe) | Allowed | Disabled |
+| Live speed changes (↑/↓, swipe, ▲/▼) | Change your reading speed | Disabled |
 | Countdown `##countdown##` | Plays sequence | Skipped |
 | Pause points `___` | Waits for click/space | Skipped — flows through |
 | RSVP choices | 3 cycles before random pick | 2 cycles before random pick |
@@ -419,6 +427,11 @@ ___
 | Installable web app (manifest, icons) | ✅ Complete |
 | Works offline (service worker, bundled fonts) | ✅ Complete |
 | Back button closes settings / returns to story list | ✅ Complete |
+| Theme follows the device (light/dark) | ✅ Complete |
+| Respects *reduce motion* | ✅ Complete |
+| Reading speed on the story list; passage speeds scale with it | ✅ Complete |
+| First-time gesture hint on touch screens | ✅ Complete |
+| Landscape layout on phones | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -427,6 +440,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.5.0 | Reading speed reworked: one baseline speed, set on the story list (new slider), in settings (slider, 100–1000 WPM) or live with ↑/↓, swipes and ▲/▼. Passages without `{speed:}` play at exactly that speed, and passages with one scale in proportion. This replaces the v2.2 offset, which is converted automatically, and fixes the old *Reading speed* setting only working when locked. Lock now also accepts ↑/↓. Theme: System / Dark / Light, defaulting to System, which follows the device's light/dark setting live. Reduced motion: animations switch off when the device asks for it, with a steady dim instead of a pulse while paused. Touch screens: a first-time gesture hint on the start screen, prompts that say "tap", and no keyboard tips. Landscape: tighter spacing on short screens so the start screen, three-answer questions and the stats card fit, scrolling if needed. Hard mode now greys out only the settings it overrides. The focus guide ticks no longer show while choices are on screen. Shared `settings-store.js`. |
 | v2.4.0 | Installable web app: `manifest.webmanifest`, icons (including a maskable icon and Apple touch icon), theme colour that follows the in-app theme, and iOS home-screen tags. Offline: Courier Prime and Space Mono are bundled locally instead of loaded from Google Fonts, and a service worker (`sw.js`) caches the app, fonts and all stories, network-first so edits show up when online. Back button: closes the settings panel first, then returns to the story list; a story opened directly gets the story list placed behind it. Opening settings pauses reading; Esc closes settings. No iOS copy/look-up callout on long-press of the word or controls. |
 | v2.3.0 | Phone basics: the story pauses when the app is backgrounded or closed (`visibilitychange` / `pagehide`), and choice timers, rotating choices, countdowns and RSVP choices hold while hidden. The screen is kept awake while words are flowing (Screen Wake Lock API), released at pauses, choices and endings. Layout uses `100dvh` so it follows mobile browser bars, and safe-area padding (`viewport-fit=cover`) keeps content clear of notches and the home indicator. The launcher's story list now scrolls when it's taller than the screen. Tapping the word area during button choices no longer shows a "paused" hint. |
 | v2.2.0 | Soft start: the first three words after an interruption stay up longer (×1.6/×1.3/×1.1); on by default. Live speed control: ↑/↓ keys, on-screen ▲/▼ buttons and vertical swipes change speed by 25 WPM as an offset on each passage's speed, remembered between sessions. Reading stats: `{stats}` markup shows words read, active reading time and effective WPM; shown automatically at dead-end passages; saved with progress. Shrink-to-fit now also applies when *Fixed focus point* is off and to spelled-out words. All three stories end with `{stats}`. |

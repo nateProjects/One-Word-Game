@@ -37,3 +37,13 @@ These need the site served over HTTPS (e.g. GitHub Pages) to test on a phone.
 - [ ] **Back gesture.** Android back button and iOS edge-swipe: settings closes first, then the story list. Note the installed iOS app has no back gesture; the *← STORIES* link is the way out there.
 - [ ] **Long-press the word on iOS.** There should be no copy / look-up menu, and the tap should still pause.
 - [ ] **App name.** The manifest uses *One Word — RSVP Stories* (home screen label *One Word*), while the page titles say *RSVP Story Engine*. Pick one name and update `manifest.webmanifest`, the `apple-mobile-web-app-title` tags and the `<title>`s.
+
+## v2.5.0 — Speed, theme, reduced motion, gesture hint, landscape
+
+- [ ] **Your old speed carried over.** If you'd changed speed with ↑/↓ or swipes before v2.5, the story list's *Reading speed* should now show it (300 + your old offset). A light-mode choice should have stayed Light.
+- [ ] **Speed scaling feel.** Set the story list slider to e.g. 600 and play *The Tell-Tale Heart*: passages the author set slower or faster should still feel slower or faster. The header shows each passage's actual speed.
+- [ ] **Story list slider on a phone.** Is it easy to drag with a thumb, and is 25 WPM a good step?
+- [ ] **Theme follows the phone.** With *Theme: System*, switch the phone between light and dark mode while the app is open; it should follow straight away, status bar included.
+- [ ] **Reduce motion.** Turn on the phone's *Reduce motion* (iOS: Accessibility → Motion; Android: Remove animations): no pause pulse, blinking or slide-ins. Pausing should still be obvious (the word dims).
+- [ ] **Gesture hint.** On a phone, the start screen should show "tap the word to pause / swipe ↑ ↓" for the first three story starts, and stop for good after you've swiped or used ▲/▼ once. To see it again: clear site data.
+- [ ] **Landscape on real phones.** Start screen (with Continue), reading, a three-answer question (*The Tell-Tale Heart* questions) and the stats card should all fit without scrolling on most phones. Only checked in Chrome's phone emulation (iPhone 14 and SE sizes).

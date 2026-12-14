@@ -1,20 +1,19 @@
 // RSVP Story Engine
-// Version 2.4.0
+// Version 2.5.0
 
-const ENGINE_VERSION = '2.4.0';
+const ENGINE_VERSION = '2.5.0';
 
 const SETTINGS_DEFAULTS = {
-  darkMode:       true,
+  theme:          'system',   // 'system' | 'dark' | 'light'
   anchorLetter:   false,
   pinWords:       true,
   pauseIntensity: 1,
   softStart:      true,
   showStats:      true,
-  speedOffset:    0,
   showProgress:   true,
   textSize:       'medium',
   highContrast:   false,
-  startingSpeed:  300,
+  startingSpeed:  300,        // reading speed: the reader's baseline WPM
   lockSpeed:      false,
   noPauses:       false,
   skipEffects:    false,
@@ -40,10 +39,19 @@ const CLAUSE_END_RE    = new RegExp(`[,;:—–]${TRAILING_CLOSERS}`);
 // countdown) stay up longer so the eye can settle.
 const SOFT_START_FACTORS = [1.6, 1.3, 1.1];
 
-// Live speed changes (↑/↓ keys, on-screen buttons, vertical swipes)
-const SPEED_STEP = 25;
-const SPEED_MIN  = 100;
+// Speed. The reader's reading speed (settings.startingSpeed) is a baseline:
+// a passage without {speed:} plays at exactly that speed, and passages with
+// their own {speed:} scale in proportion to PASSAGE_BASE_WPM, so a passage the
+// author made 20% slower stays 20% slower at any reading speed.
+// (Mirrors DEFAULT_PASSAGE_SPEED / READING_SPEED_* in settings-store.js; kept
+// separate because the service worker loads this file without that one.)
+const PASSAGE_BASE_WPM = 300;
+const SPEED_STEP = 25;            // ↑/↓ keys, ▲/▼ buttons, vertical swipes
+const READING_MIN = 100;          // reading speed range
+const READING_MAX = 1000;
+const SPEED_MIN  = 100;           // effective per-passage range
 const SPEED_MAX  = 1500;
+const HARD_MODE_WPM = 900;
 const SWIPE_MIN_PX = 40;
 
 function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
@@ -442,7 +450,7 @@ class RSVPEngine {
         this.handleInteract();
       } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
         e.preventDefault();
-        this.adjustSpeed(e.code === 'ArrowUp' ? 1 : -1);
+        this.adjustSpeed(e.code === 'ArrowUp' ? 1 : -1, 'key');
       }
     });
 
@@ -461,7 +469,7 @@ class RSVPEngine {
       const dy = touchStart ? t.clientY - touchStart.y : 0;
       touchStart = null;
       if (Math.abs(dy) >= SWIPE_MIN_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
-        this.adjustSpeed(dy < 0 ? 1 : -1);
+        this.adjustSpeed(dy < 0 ? 1 : -1, 'swipe');
         return;
       }
       if (Math.abs(dx) >= SWIPE_MIN_PX || Math.abs(dy) >= SWIPE_MIN_PX) return; // stray swipe: ignore
@@ -481,7 +489,7 @@ class RSVPEngine {
     [[this.speedUpBtn, 1], [this.speedDownBtn, -1]].forEach(([btn, dir]) => {
       if (!btn) return;
       btn.addEventListener('click', () => {
-        this.adjustSpeed(dir);
+        this.adjustSpeed(dir, 'button');
         btn.blur(); // keep Space as pause/resume, not "press this button again"
       });
     });
@@ -591,44 +599,52 @@ class RSVPEngine {
   }
 
   updateSpeedDisplay() {
-    const offset = this.speedLocked() ? 0 : (this.settings.speedOffset || 0);
-    const tag = offset ? ` (${offset > 0 ? '+' : ''}${offset})` : '';
-    this.speedEl.textContent = `${this.currentSpeed} WPM${tag}`;
-    const locked = this.speedLocked();
-    [this.speedUpBtn, this.speedDownBtn].forEach(b => b && b.classList.toggle('locked', locked));
+    this.speedEl.textContent = `${this.currentSpeed} WPM`;
+    this.speedEl.title = this.settings.hardMode
+      ? 'Hard mode: fixed speed'
+      : `This passage: ${this.currentSpeed} WPM · your reading speed: ${this.readingSpeed()} WPM`;
+    [this.speedUpBtn, this.speedDownBtn].forEach(b => b && b.classList.toggle('locked', !!this.settings.hardMode));
   }
 
   // ── Speed ───────────────────────────────────
 
-  speedLocked() {
-    return !!(this.settings.hardMode || this.settings.lockSpeed);
+  readingSpeed() {
+    return clamp(Number(this.settings.startingSpeed) || PASSAGE_BASE_WPM, READING_MIN, READING_MAX);
   }
 
-  // Each passage's own {speed:} plus the reader's offset, so author pacing
-  // (a slow passage vs a fast one) keeps its shape when the reader adjusts.
+  // Hard mode: everything at HARD_MODE_WPM. Lock: everything at the reading
+  // speed, ignoring {speed:}. Otherwise: the passage's speed scaled to the reader.
   refreshSpeed() {
-    const base = this.settings.hardMode ? 900 : this.settings.startingSpeed;
-    if (this.speedLocked()) {
-      this.currentSpeed = base;
+    const reading = this.readingSpeed();
+    if (this.settings.hardMode) {
+      this.currentSpeed = HARD_MODE_WPM;
+    } else if (this.settings.lockSpeed) {
+      this.currentSpeed = reading;
     } else {
-      const passageSpeed = this.currentPassage?.settings.speed || base;
-      this.currentSpeed = clamp(passageSpeed + (this.settings.speedOffset || 0), SPEED_MIN, SPEED_MAX);
+      const passageSpeed = this.currentPassage?.settings.speed || PASSAGE_BASE_WPM;
+      this.currentSpeed = clamp(Math.round(passageSpeed * reading / PASSAGE_BASE_WPM), SPEED_MIN, SPEED_MAX);
     }
     this.updateSpeedDisplay();
   }
 
-  adjustSpeed(direction) {
-    if (this.speedLocked()) {
-      this.notify(this.settings.hardMode ? 'SPEED IS FIXED IN HARD MODE' : 'SPEED IS LOCKED IN SETTINGS', 1200);
+  // ↑/↓, ▲/▼ and swipes change the reading speed itself (also when locked).
+  // source: 'key' | 'swipe' | 'button', passed on to onReadingSpeedChange.
+  adjustSpeed(direction, source = 'key') {
+    if (this.settings.hardMode) {
+      this.notify('SPEED IS FIXED IN HARD MODE', 1200);
       return;
     }
-    const passageSpeed = this.currentPassage?.settings.speed || this.settings.startingSpeed;
-    const target = clamp(this.currentSpeed + direction * SPEED_STEP, SPEED_MIN, SPEED_MAX);
-    this.settings.speedOffset = target - passageSpeed;
+    const before = this.readingSpeed();
+    const reading = clamp(before + direction * SPEED_STEP, READING_MIN, READING_MAX);
+    if (reading === before) {
+      this.notify(direction > 0 ? `MAX ${READING_MAX} WPM` : `MIN ${READING_MIN} WPM`, 900);
+      return;
+    }
+    this.settings.startingSpeed = reading;
     this.refreshSpeed();
     this.notify(`${direction > 0 ? '▲' : '▼'} ${this.currentSpeed} WPM`, 900);
-    if (typeof this.settings.onSpeedOffsetChange === 'function') {
-      this.settings.onSpeedOffsetChange(this.settings.speedOffset);
+    if (typeof this.settings.onReadingSpeedChange === 'function') {
+      this.settings.onReadingSpeedChange(reading, source);
     }
   }
 
@@ -957,7 +973,8 @@ class RSVPEngine {
 
     const updateHint = () => {
       const dots = choices.map((_, i) => i === choiceIndex ? '◆' : '◇').join('  ');
-      this.instructionsEl.innerHTML = `${dots}&nbsp;&nbsp;&nbsp;CLICK OR SPACE TO SELECT`;
+      const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      this.instructionsEl.innerHTML = `${dots}&nbsp;&nbsp;&nbsp;${touch ? 'TAP' : 'CLICK OR SPACE'} TO SELECT`;
     };
 
     const exit = (choice) => {

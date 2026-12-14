@@ -28,6 +28,7 @@ const PRECACHE = [
   'launcher.html',
   'index.html',
   'style.css',
+  'settings-store.js',
   'engine.js',
   'stories.js',
   'manifest.webmanifest',

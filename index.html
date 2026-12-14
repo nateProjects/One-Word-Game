@@ -45,6 +45,10 @@
     <button id="continue-btn" style="display:none">CONTINUE ▶</button>
     <div id="continue-from" style="display:none"></div>
     <button id="start-btn">BEGIN ▶</button>
+    <div id="gesture-hint" hidden>
+      <span>TAP THE WORD TO PAUSE</span>
+      <span>SWIPE ↑ ↓ ON IT TO CHANGE SPEED</span>
+    </div>
   </div>
 
   <div id="countdown-display"></div>
@@ -75,11 +79,14 @@
     </div>
     <div id="settings-panel-body">
 
+      <div class="s-section">Theme</div>
+      <div class="s-speed" id="s-theme">
+        <label class="s-speed-opt"><input type="radio" name="theme" value="system"><span>System</span></label>
+        <label class="s-speed-opt"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        <label class="s-speed-opt"><input type="radio" name="theme" value="light"><span>Light</span></label>
+      </div>
+
       <div class="s-section">Display</div>
-      <label class="s-row">
-        <span>Light mode</span>
-        <input type="checkbox" id="s-light-mode">
-      </label>
       <label class="s-row">
         <span>Anchor letter highlight</span>
         <input type="checkbox" id="s-anchor">
@@ -104,18 +111,14 @@
         <label class="s-speed-opt"><input type="radio" name="textSize" value="large"><span>L</span></label>
       </div>
 
-      <div class="s-section">Reading speed (WPM)</div>
-      <div class="s-speed">
-        <label class="s-speed-opt"><input type="radio" name="speed" value="300"><span>300</span></label>
-        <label class="s-speed-opt"><input type="radio" name="speed" value="400"><span>400</span></label>
-        <label class="s-speed-opt"><input type="radio" name="speed" value="500"><span>500</span></label>
-        <label class="s-speed-opt"><input type="radio" name="speed" value="600"><span>600</span></label>
-        <label class="s-speed-opt"><input type="radio" name="speed" value="700"><span>700</span></label>
-        <label class="s-speed-opt"><input type="radio" name="speed" value="800"><span>800</span></label>
-        <label class="s-speed-opt"><input type="radio" name="speed" value="900"><span>900</span></label>
+      <div class="s-section">Reading speed</div>
+      <div class="speed-slider" id="s-row-speed">
+        <input type="range" id="s-speed" min="100" max="1000" step="25" aria-label="Reading speed in words per minute">
+        <output id="s-speed-value" for="s-speed">300 WPM</output>
       </div>
+      <div class="s-note">Passages with their own speed scale with this, so slow scenes stay slower.</div>
       <label class="s-row" id="s-row-lock-speed">
-        <span>Lock at this speed</span>
+        <span>Lock: every passage at exactly this speed</span>
         <input type="checkbox" id="s-lock-speed">
       </label>
 
@@ -141,7 +144,7 @@
         <input type="checkbox" id="s-skip-format">
       </label>
       <div class="s-section">Natural pacing (punctuation &amp; line pauses)</div>
-      <div class="s-speed">
+      <div class="s-speed" id="s-pacing">
         <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="0"><span>Off</span></label>
         <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="0.5"><span>Light</span></label>
         <label class="s-speed-opt"><input type="radio" name="pauseIntensity" value="1"><span>Normal</span></label>
@@ -170,38 +173,50 @@
   </div>
 </div>
 
+<script src="settings-store.js"></script>
 <script src="engine.js"></script>
 <script>
-  const STORAGE_KEY = 'rsvp-settings';
-
   function loadSettings() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { ...SETTINGS_DEFAULTS, ...saved };
-    } catch {
-      return { ...SETTINGS_DEFAULTS };
-    }
-  }
-
-  function saveSettings(s) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    return { ...SETTINGS_DEFAULTS, ...readSavedSettings() };
   }
 
   function applyDisplaySettings(s) {
-    document.body.classList.toggle('high-contrast', !!s.highContrast);
-    document.body.classList.toggle('light-mode', !s.darkMode && !s.highContrast);
     document.body.classList.toggle('no-anchor-letter', !s.anchorLetter);
     document.body.classList.toggle('no-progress', !s.showProgress);
     document.body.classList.remove('text-sm', 'text-lg');
     if (s.textSize === 'small') document.body.classList.add('text-sm');
     else if (s.textSize === 'large') document.body.classList.add('text-lg');
-    // Browser/status bar colour follows the theme
-    document.querySelector('meta[name="theme-color"]').content =
-      getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0f';
+    applyTheme(s);
   }
 
   // Apply display settings immediately to avoid theme flash
   applyDisplaySettings(loadSettings());
+
+  // ── First-time gesture hint (touch screens only) ──
+  // Shown on the start screen for the first few story starts, until the reader
+  // has changed speed by swiping or the ▲/▼ buttons.
+  const GESTURE_HINT_KEY = 'rsvp-gesture-hint';
+  const GESTURE_HINT_SHOWS = 3;
+  function gestureHintState() {
+    try { return JSON.parse(localStorage.getItem(GESTURE_HINT_KEY)) || { shown: 0, learned: false }; }
+    catch { return { shown: 0, learned: false }; }
+  }
+  function setGestureHintState(st) {
+    try { localStorage.setItem(GESTURE_HINT_KEY, JSON.stringify(st)); } catch {}
+  }
+  // Touch screens: on-screen prompts say "tap" rather than "click or space"
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    document.getElementById('pause-hint').textContent = 'PAUSED — TAP TO CONTINUE';
+    document.getElementById('rotating-hint').textContent = 'TAP CHOICE OR WAIT';
+  }
+
+  function maybeShowGestureHint() {
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const st = gestureHintState();
+    if (!touch || st.learned || st.shown >= GESTURE_HINT_SHOWS) return;
+    document.getElementById('gesture-hint').hidden = false;
+    setGestureHintState({ ...st, shown: st.shown + 1 });
+  }
 
   function initEngine() {
     const settings = loadSettings();
@@ -217,13 +232,20 @@
       localStorage.setItem(saveKey, JSON.stringify({ passage, vars, stats }));
     };
 
-    // ↑/↓, on-screen arrows and swipes change the speed offset: keep it
-    settings.onSpeedOffsetChange = offset => {
-      saveSettings({ ...loadSettings(), speedOffset: offset });
+    // ↑/↓, ▲/▼ and swipes change the reading speed: save it. A swipe or ▲/▼
+    // tap means the reader has found the touch controls, so retire the hint
+    // (keyboard arrows don't count).
+    settings.onReadingSpeedChange = (wpm, source) => {
+      saveSettingsPatch({ startingSpeed: wpm });
+      if (source === 'swipe' || source === 'button') {
+        setGestureHintState({ ...gestureHintState(), learned: true });
+      }
     };
 
     const engine = new RSVPEngine(GAME_TEXT, settings);
     applyDisplaySettings(settings);
+    watchSystemTheme(() => engine.settings);
+    maybeShowGestureHint();
 
     // Show Continue button if a valid save exists for this story
     const save = getSave();
@@ -271,10 +293,19 @@
       if (e.key === 'Escape') closeSettings();
     });
 
-    const hardModeRows = ['s-row-lock-speed', 's-row-no-pauses', 's-row-soft-start', 's-row-skip-effects', 's-row-skip-format'];
+    // Settings that hard mode overrides are greyed out while it's on
+    const hardModeRows = ['s-row-speed', 's-row-lock-speed', 's-pacing', 's-row-no-pauses',
+                          's-row-soft-start', 's-row-skip-effects', 's-row-skip-format'];
+
+    const speedSlider = document.getElementById('s-speed');
+    const speedValue  = document.getElementById('s-speed-value');
+    const showSpeed   = () => { speedValue.textContent = `${speedSlider.value} WPM`; };
 
     function syncPanelToSettings(s) {
-      document.getElementById('s-light-mode').checked    = !s.darkMode;
+      const themeVal = s.theme || 'system';
+      document.querySelectorAll('input[name="theme"]').forEach(r => {
+        r.checked = r.value === themeVal;
+      });
       document.getElementById('s-anchor').checked        = s.anchorLetter;
       document.getElementById('s-pin-words').checked     = !!s.pinWords;
       document.getElementById('s-soft-start').checked    = !!s.softStart;
@@ -302,36 +333,30 @@
         r.checked = r.value === minWordVal;
       });
 
-      const speedVal = String(s.startingSpeed);
-      document.querySelectorAll('input[name="speed"]').forEach(r => {
-        r.checked = r.value === speedVal;
-      });
+      speedSlider.value = clampReadingSpeed(s.startingSpeed);
+      showSpeed();
 
       updateHardModeUI(s.hardMode);
     }
 
     function updateHardModeUI(isHard) {
       hardModeRows.forEach(id => {
-        document.getElementById(id).classList.toggle('disabled', isHard);
-      });
-      document.querySelectorAll('.s-speed-opt').forEach(el => {
+        const el = document.getElementById(id);
+        el.classList.toggle('disabled', isHard);
         el.style.opacity = isHard ? '0.35' : '';
         el.style.pointerEvents = isHard ? 'none' : '';
       });
-      document.getElementById('s-row-lock-speed').style.opacity = isHard ? '0.35' : '';
     }
 
     function readPanelSettings() {
-      const speedEl = document.querySelector('input[name="speed"]:checked');
       return {
-        darkMode:       !document.getElementById('s-light-mode').checked,
+        theme:          document.querySelector('input[name="theme"]:checked')?.value || 'system',
         anchorLetter:   document.getElementById('s-anchor').checked,
         pinWords:       document.getElementById('s-pin-words').checked,
         softStart:      document.getElementById('s-soft-start').checked,
         showStats:      document.getElementById('s-show-stats').checked,
-        speedOffset:    engine.settings.speedOffset || 0,
         pauseIntensity: Number(document.querySelector('input[name="pauseIntensity"]:checked')?.value ?? 1),
-        startingSpeed:  speedEl ? Number(speedEl.value) : engine.settings.startingSpeed,
+        startingSpeed:  clampReadingSpeed(speedSlider.value),
         lockSpeed:      document.getElementById('s-lock-speed').checked,
         noPauses:       document.getElementById('s-no-pauses').checked,
         skipFormatting: document.getElementById('s-skip-format').checked,
@@ -349,7 +374,7 @@
       engine.applySettings(s);
       applyDisplaySettings(s);
       updateHardModeUI(s.hardMode);
-      saveSettings(s);
+      saveSettingsPatch(s);
     }
 
     document.getElementById('s-hard-mode').addEventListener('change', function() {
@@ -357,12 +382,15 @@
       onSettingChange();
     });
 
-    ['s-light-mode', 's-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
+    ['s-anchor', 's-pin-words', 's-soft-start', 's-show-stats', 's-lock-speed', 's-no-pauses',
      's-skip-effects', 's-skip-format', 's-show-progress', 's-high-contrast'].forEach(id => {
       document.getElementById(id).addEventListener('change', onSettingChange);
     });
 
-    document.querySelectorAll('input[name="speed"]').forEach(r => {
+    speedSlider.addEventListener('input', showSpeed);      // live label while dragging
+    speedSlider.addEventListener('change', onSettingChange); // apply on release
+
+    document.querySelectorAll('input[name="theme"]').forEach(r => {
       r.addEventListener('change', onSettingChange);
     });
 
