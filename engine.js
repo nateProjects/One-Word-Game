@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.5.0
+// Version 2.6.0
 
-const ENGINE_VERSION = '2.5.0';
+const ENGINE_VERSION = '2.6.0';
 
 const SETTINGS_DEFAULTS = {
   theme:          'system',   // 'system' | 'dark' | 'light'
@@ -22,322 +22,10 @@ const SETTINGS_DEFAULTS = {
   hardMode:       false,
 };
 
-// Natural pacing: how much longer a word stays up, at pauseIntensity 1.
-// The final multiplier is 1 + (factor - 1) * intensity.
-const PAUSE_FACTORS = {
-  sentence:  2.0,   // ends with . ! ? …
-  clause:    1.5,   // ends with , ; : — –  (also: end of a line inside a paragraph)
-  number:    1.8,   // contains a digit
-  paragraph: 2.2,   // last word before a blank line
-};
+// Pure logic (parser, timing, speed, variables) lives in rsvp-core.js, which
+// must be loaded first.
 
-const TRAILING_CLOSERS = `["'”’)\\]]*$`;
-const SENTENCE_END_RE  = new RegExp(`[.!?…]${TRAILING_CLOSERS}`);
-const CLAUSE_END_RE    = new RegExp(`[,;:—–]${TRAILING_CLOSERS}`);
-
-// Soft start: the first words after an interruption (start, pause, choice,
-// countdown) stay up longer so the eye can settle.
-const SOFT_START_FACTORS = [1.6, 1.3, 1.1];
-
-// Speed. The reader's reading speed (settings.startingSpeed) is a baseline:
-// a passage without {speed:} plays at exactly that speed, and passages with
-// their own {speed:} scale in proportion to PASSAGE_BASE_WPM, so a passage the
-// author made 20% slower stays 20% slower at any reading speed.
-// (Mirrors DEFAULT_PASSAGE_SPEED / READING_SPEED_* in settings-store.js; kept
-// separate because the service worker loads this file without that one.)
-const PASSAGE_BASE_WPM = 300;
-const SPEED_STEP = 25;            // ↑/↓ keys, ▲/▼ buttons, vertical swipes
-const READING_MIN = 100;          // reading speed range
-const READING_MAX = 1000;
-const SPEED_MIN  = 100;           // effective per-passage range
-const SPEED_MAX  = 1500;
-const HARD_MODE_WPM = 900;
 const SWIPE_MIN_PX = 40;
-
-function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
-
-function formatDuration(ms) {
-  const total = Math.round(ms / 1000);
-  const m = Math.floor(total / 60);
-  const sec = String(total % 60).padStart(2, '0');
-  return `${m}:${sec}`;
-}
-
-const ENTITY_RE = /^&(#\d+|#x[\da-f]+|\w+);/i;
-
-// Strip tags and collapse entities to one placeholder char, so lengths match
-// what splitHtmlAt() counts.
-function htmlToPlain(html) {
-  return html.replace(/<[^>]*>/g, '').replace(/&(#\d+|#x[\da-f]+|\w+);/gi, '&');
-}
-
-// Optimal recognition point: about a third of the way into the word,
-// ignoring leading/trailing punctuation. Tokens with no letters are centred.
-function focusIndex(plain) {
-  const lead = plain.match(/^[^\p{L}\p{N}]*/u)[0].length;
-  const core = plain.slice(lead).replace(/[^\p{L}\p{N}]+$/u, '');
-  const n = core.length;
-  if (n === 0) return Math.max(0, Math.floor((plain.length - 1) / 2));
-  return lead + (n <= 1 ? 0 : n <= 5 ? 1 : n <= 9 ? 2 : 3);
-}
-
-// Split an HTML fragment into [before, focus char, after] at a plain-text
-// index, closing and reopening any formatting tags that span a split.
-function splitHtmlAt(html, index) {
-  const parts = ['', '', ''];
-  const open = [];
-  const reopen   = () => open.join('');
-  const closeAll = () => open.slice().reverse()
-    .map(t => `</${t.match(/^<\s*([\w-]+)/)[1]}>`).join('');
-
-  let part = 0;
-  let charIndex = 0;
-  let i = 0;
-  while (i < html.length) {
-    if (html[i] === '<') {
-      const end = html.indexOf('>', i);
-      if (end !== -1) {
-        const tag = html.slice(i, end + 1);
-        if (tag.startsWith('</')) open.pop();
-        else if (!tag.endsWith('/>')) open.push(tag);
-        parts[part] += tag;
-        i = end + 1;
-        continue;
-      }
-    }
-    const entity = html[i] === '&' ? html.slice(i).match(ENTITY_RE) : null;
-    const ch = entity ? entity[0] : html[i];
-    const target = charIndex < index ? 0 : charIndex === index ? 1 : 2;
-    if (target !== part) {
-      parts[part] += closeAll();
-      part = target;
-      parts[part] += reopen();
-    }
-    parts[part] += ch;
-    i += ch.length;
-    charIndex++;
-  }
-  return parts;
-}
-
-// ─────────────────────────────────────────────
-//  PARSER
-// ─────────────────────────────────────────────
-class RSVPParser {
-  parse(text) {
-    const lines = text.split('\n');
-    const passages = {};
-    let gameTitle = '';
-    let currentName = null;
-    let currentLines = [];
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-
-      // Game title
-      if (!gameTitle && /^#\s+(.+)$/.test(trimmed) && !/^##/.test(trimmed)) {
-        gameTitle = trimmed.replace(/^#\s+/, '');
-        continue;
-      }
-
-      // Passage header ###name###
-      const passageMatch = trimmed.match(/^###(.+?)###$/);
-      if (passageMatch) {
-        if (currentName !== null) {
-          passages[currentName] = this.parsePassage(currentLines);
-        }
-        currentName = passageMatch[1].trim();
-        currentLines = [];
-        continue;
-      }
-
-      if (currentName !== null) {
-        currentLines.push(line);
-      }
-    }
-
-    if (currentName !== null) {
-      passages[currentName] = this.parsePassage(currentLines);
-    }
-
-    return { title: gameTitle, passages };
-  }
-
-  parsePassage(lines, inheritedSettings = null) {
-    const passage = {
-      settings: inheritedSettings ? { ...inheritedSettings } : { speed: 300, anchor: false },
-      segments: []
-    };
-
-    let i = 0;
-    const joined = lines.join('\n');
-
-    // Extract settings block at top
-    const settingsMatch = joined.match(/^\s*\{([^}]+)\}/);
-    if (settingsMatch) {
-      this.applySettings(passage.settings, settingsMatch[1]);
-    }
-
-    // Work through lines
-    while (i < lines.length) {
-      const line = lines[i].trim();
-
-      // Skip settings block (but not {choices...}, {set...}, {if...} or {stats})
-      if (line.match(/^\{[^}]+\}$/) && !line.startsWith('{choices') && !line.startsWith('{set') && !line.startsWith('{if') && !line.startsWith('{/if') && line !== '{stats}') {
-        i++; continue;
-      }
-
-      // Reading stats card {stats}
-      if (line === '{stats}') {
-        passage.segments.push({ type: 'stats' });
-        i++; continue;
-      }
-
-      // Comments %%...%%
-      if (line.match(/^%%.*%%$/)) { i++; continue; }
-
-      // Pause point ___
-      if (line === '___') {
-        passage.segments.push({ type: 'pause' });
-        i++; continue;
-      }
-
-      // Countdown ##countdown:321##
-      const cdMatch = line.match(/^##countdown:(\d+)##$/);
-      if (cdMatch) {
-        passage.segments.push({ type: 'countdown', sequence: cdMatch[1].split('') });
-        i++; continue;
-      }
-
-      // Jump <<destination>>
-      const jumpMatch = line.match(/^<<(.+?)>>$/);
-      if (jumpMatch) {
-        passage.segments.push({ type: 'jump', dest: jumpMatch[1] });
-        i++; continue;
-      }
-
-      // Variable set — {set: varname op value}  [v1.2]
-      if (line.match(/^\{set:/)) {
-        const setMatch = line.match(/^\{set:\s*(.+?)\s*\}$/);
-        if (setMatch) {
-          passage.segments.push({ type: 'set', expr: setMatch[1] });
-        }
-        i++; continue;
-      }
-
-      // Conditional block — {if: condition} ... {/if}
-      if (line.match(/^\{if:/)) {
-        const condMatch = line.match(/^\{if:\s*(.+?)\s*\}$/);
-        const condition = condMatch ? condMatch[1] : null;
-        const blockLines = [];
-        let depth = 1;
-        i++;
-        while (i < lines.length && depth > 0) {
-          const tl = lines[i].trim();
-          if (tl.match(/^\{if:/)) depth++;
-          if (tl.match(/^\{\/if\}/)) { depth--; if (depth === 0) break; }
-          blockLines.push(lines[i]);
-          i++;
-        }
-        const blockPassage = this.parsePassage(blockLines, passage.settings);
-        passage.segments.push({ type: 'if', condition, segments: blockPassage.segments });
-        i++; continue;
-      }
-
-      // Choices block
-      if (line.match(/^\{choices/)) {
-        const choicesBlock = [];
-        const timerMatch = lines.slice(Math.max(0, i - 3), i).join('\n').match(/@@(\d+)@@/);
-        const timer = timerMatch ? parseInt(timerMatch[1]) : 0;
-        const modeMatch = line.match(/\{choices:\s*(sequence|rotation|rsvp)\}/);
-        const mode = modeMatch ? modeMatch[1] : 'sequence';
-
-        i++;
-        while (i < lines.length && !lines[i].trim().match(/^\{\/choices\}/)) {
-          const cm = lines[i].trim().match(/^\[(.+?)\]<<(.+?)>>(?:\{if:\s*(.+?)\s*\})?$/);
-          if (cm) choicesBlock.push({ text: cm[1], dest: cm[2], condition: cm[3] || null });
-          i++;
-        }
-        passage.segments.push({ type: 'choices', choices: choicesBlock, timer, mode });
-        i++; continue;
-      }
-
-      // Timer line @@n@@ (standalone — skip, consumed by choices block look-back)
-      if (line.match(/^@@\d+@@$/)) { i++; continue; }
-
-      // Text line — tokenise into words
-      if (line !== '') {
-        const words = this.tokeniseLine(line, passage.settings);
-        if (words.length) {
-          const paragraphEnd = i + 1 >= lines.length || lines[i + 1].trim() === '';
-          passage.segments.push({ type: 'words', words, paragraphEnd });
-        }
-      }
-
-      i++;
-    }
-
-    return passage;
-  }
-
-  applySettings(settings, str) {
-    const speedMatch = str.match(/speed\s*:\s*(\d+)/);
-    if (speedMatch) settings.speed = parseInt(speedMatch[1]);
-    if (str.includes('anchor: yes') || str.includes('anchor:yes')) settings.anchor = true;
-  }
-
-  tokeniseLine(line, settings) {
-    const tokens = [];
-    const words = line.split(/\s+/).filter(Boolean);
-
-    for (let i = 0; i < words.length; i++) {
-      let word = words[i];
-      const wpmBoost  = this.getSpeedBoost(word);
-      const cleanWord = this.stripSpeedMarkers(word);
-      const spelled   = /^!!.+!!$/.test(cleanWord);
-      const flash     = !spelled && /^\?\?.+\?\?$/.test(cleanWord);
-      const inner     = (spelled || flash) ? cleanWord.slice(2, -2) : cleanWord;
-      const html      = this.applyInlineFormatting(inner);
-
-      tokens.push({
-        html,
-        spelled,
-        flash,
-        // Plain text with markup removed but real punctuation (e.g. a single "!") kept
-        rawText: html.replace(/<[^>]+>/g, '').replace(/[<>]/g, ''),
-        anchor: !!settings.anchor,
-        wpmBoost,
-        baseSpeed: settings.speed
-      });
-    }
-
-    return tokens;
-  }
-
-  getSpeedBoost(word) {
-    const m = word.match(/(\^{2,})/);
-    if (!m) return 0;
-    return Math.floor(m[1].length / 2) * 50;
-  }
-
-  stripSpeedMarkers(word) {
-    return word.replace(/\^{2,}(.+?)\^{2,}/, '$1').replace(/^\^+|\^+$/g, '');
-  }
-
-  applyInlineFormatting(text) {
-    let t = text;
-    t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    t = t.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    t = t.replace(/~~(.+?)~~/g, '<s>$1</s>');
-    t = t.replace(/==(.+?)==/g, '<mark>$1</mark>');
-    t = t.replace(/\+\+(.+?)\+\+/g, '<u>$1</u>');
-    t = t.replace(/!!(.+?)!!/g, '$1');
-    t = t.replace(/\^{2,}(.+?)\^{2,}/g, '$1');
-    t = t.replace(/\?\?(.+?)\?\?/g, '$1');
-    t = t.replace(/\*\*|\*|~~|==|\+\+|!!|\^{2,}|\?\?/g, '');
-    return t;
-  }
-}
 
 // ─────────────────────────────────────────────
 //  ENGINE
@@ -609,21 +297,17 @@ class RSVPEngine {
   // ── Speed ───────────────────────────────────
 
   readingSpeed() {
-    return clamp(Number(this.settings.startingSpeed) || PASSAGE_BASE_WPM, READING_MIN, READING_MAX);
+    return readingSpeedOf(this.settings.startingSpeed);
   }
 
-  // Hard mode: everything at HARD_MODE_WPM. Lock: everything at the reading
-  // speed, ignoring {speed:}. Otherwise: the passage's speed scaled to the reader.
+  // See passageWpm() in rsvp-core.js for hard mode / lock / scaling rules.
   refreshSpeed() {
-    const reading = this.readingSpeed();
-    if (this.settings.hardMode) {
-      this.currentSpeed = HARD_MODE_WPM;
-    } else if (this.settings.lockSpeed) {
-      this.currentSpeed = reading;
-    } else {
-      const passageSpeed = this.currentPassage?.settings.speed || PASSAGE_BASE_WPM;
-      this.currentSpeed = clamp(Math.round(passageSpeed * reading / PASSAGE_BASE_WPM), SPEED_MIN, SPEED_MAX);
-    }
+    this.currentSpeed = passageWpm({
+      passageSpeed: this.currentPassage?.settings.speed,
+      readingSpeed: this.settings.startingSpeed,
+      lockSpeed:    this.settings.lockSpeed,
+      hardMode:     this.settings.hardMode,
+    });
     this.updateSpeedDisplay();
   }
 
@@ -635,7 +319,7 @@ class RSVPEngine {
       return;
     }
     const before = this.readingSpeed();
-    const reading = clamp(before + direction * SPEED_STEP, READING_MIN, READING_MAX);
+    const reading = nextReadingSpeed(before, direction);
     if (reading === before) {
       this.notify(direction > 0 ? `MAX ${READING_MAX} WPM` : `MIN ${READING_MIN} WPM`, 900);
       return;
@@ -703,9 +387,7 @@ class RSVPEngine {
 
   softStartFactor() {
     if (!this.settings.softStart || this.settings.hardMode) return 1;
-    const f = SOFT_START_FACTORS[this.rampStep] ?? 1;
-    this.rampStep++;
-    return f;
+    return softStartFactor(this.rampStep++);
   }
 
   resetStats() {
@@ -724,7 +406,7 @@ class RSVPEngine {
     this.statsShown = true;
     if (!this.settings.showStats) return false;
     const { words, ms } = this.getStats();
-    const wpm = ms >= 1000 ? Math.round(words / (ms / 60000)) : '—';
+    const wpm = effectiveWpm(words, ms);
     this.unpinWord();
     this.wordEl.classList.remove('paused', 'flashing', 'rsvp-choice');
     this.wordEl.innerHTML = `
@@ -1121,89 +803,25 @@ class RSVPEngine {
     }
   }
 
-  resolveRhs(raw) {
-    const s = raw.trim();
-    const m = s.match(/^random\((.+)\)$/);
-    if (m) {
-      const args = m[1].split(',').map(a => a.trim());
-      if (args.length === 2 && !isNaN(args[0]) && !isNaN(args[1])) {
-        const lo = Math.min(Number(args[0]), Number(args[1]));
-        const hi = Math.max(Number(args[0]), Number(args[1]));
-        return Math.floor(Math.random() * (hi - lo + 1)) + lo;
-      }
-      const pick = args[Math.floor(Math.random() * args.length)];
-      return isNaN(pick) ? (pick === 'true' ? true : pick === 'false' ? false : pick) : Number(pick);
-    }
-    return s === 'true' ? true : s === 'false' ? false : isNaN(s) ? s : Number(s);
-  }
+  // ── Variables & timing (wrappers over rsvp-core.js) ──
 
-  evalSet(expr) {
-    const m = expr.trim().match(/^(\w+)\s*(\+=|-=|\*=|\/=|=)\s*(.+)$/);
-    if (!m) return;
-    const [, name, op, raw] = m;
-    const val = this.resolveRhs(raw);
-    switch (op) {
-      case '=':  this.vars[name] = val; break;
-      case '+=': this.vars[name] = (this.vars[name] ?? 0) + val; break;
-      case '-=': this.vars[name] = (this.vars[name] ?? 0) - val; break;
-      case '*=': this.vars[name] = (this.vars[name] ?? 0) * val; break;
-      case '/=': this.vars[name] = (this.vars[name] ?? 0) / val; break;
-    }
-  }
-
-  evalCondition(expr) {
-    if (!expr) return false;
-    const str = expr.trim();
-    const cmp = str.match(/^(\w+)\s*(>=|<=|>|<|==|!=)\s*(.+)$/);
-    if (cmp) {
-      const [, name, op, raw] = cmp;
-      const left = this.vars[name] ?? 0;
-      const right = isNaN(raw) ? (raw === 'true' ? true : raw === 'false' ? false : raw) : Number(raw);
-      switch (op) {
-        case '>=': return left >= right;
-        case '<=': return left <= right;
-        case '>':  return left >  right;
-        case '<':  return left <  right;
-        case '==': return left == right;
-        case '!=': return left != right;
-      }
-    }
-    if (str.startsWith('!')) return !this.vars[str.slice(1).trim()];
-    return !!this.vars[str];
-  }
-
-  resolveVars(text) {
-    return text.replace(/\{\{(\w+)\}\}/g, (_, name) => this.vars[name] ?? '');
-  }
+  evalSet(expr)       { evalSet(this.vars, expr); }
+  evalCondition(expr) { return evalCondition(this.vars, expr); }
+  resolveVars(text)   { return resolveVars(this.vars, text); }
 
   applySettings(patch) {
     this.settings = { ...this.settings, ...patch };
     this.refreshSpeed();
   }
 
-  wpmToMs(wpm, text, pauseMultiplier = 1) {
-    const base = Math.round(60000 / wpm);
-    const len = text ? text.length : 5;
-    const lengthBonus = Math.max(0, (len - 5) * 8);
-    const raw = Math.round((base + lengthBonus) * pauseMultiplier);
-    return this.settings.minWordMs ? Math.max(this.settings.minWordMs, raw) : raw;
+  wpmToMs(wpm, text, multiplier = 1) {
+    return wordDelayMs(wpm, text, multiplier, this.settings.minWordMs);
   }
 
-  // Extra display time for punctuation, numbers and line/paragraph ends.
-  // Off in hard mode or when pauseIntensity is 0.
+  // Natural pacing; off in hard mode or when pauseIntensity is 0.
   pauseMultiplier(plainText, lineEnd = false, paragraphEnd = false) {
     const intensity = this.settings.hardMode ? 0 : Number(this.settings.pauseIntensity ?? 1);
-    if (!intensity) return 1;
-
-    let factor = 1;
-    if (SENTENCE_END_RE.test(plainText))     factor = PAUSE_FACTORS.sentence;
-    else if (CLAUSE_END_RE.test(plainText))  factor = PAUSE_FACTORS.clause;
-    else if (/\d/.test(plainText))           factor = PAUSE_FACTORS.number;
-
-    if (paragraphEnd)  factor = Math.max(factor, PAUSE_FACTORS.paragraph);
-    else if (lineEnd)  factor = Math.max(factor, PAUSE_FACTORS.clause);
-
-    return 1 + (factor - 1) * intensity;
+    return pauseMultiplier(plainText, lineEnd, paragraphEnd, intensity);
   }
 
   notify(msg, ms = 2000) {

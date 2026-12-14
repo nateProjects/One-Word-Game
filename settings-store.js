@@ -3,19 +3,7 @@
 
 const SETTINGS_STORAGE_KEY = 'rsvp-settings';
 
-// Reading speed: the reader's baseline WPM. A passage with no {speed:} plays at
-// exactly this speed; passages with their own {speed:} scale in proportion
-// (relative to DEFAULT_PASSAGE_SPEED), so author pacing keeps its shape.
-const DEFAULT_PASSAGE_SPEED = 300;
-const READING_SPEED_MIN  = 100;
-const READING_SPEED_MAX  = 1000;
-const READING_SPEED_STEP = 25;
-
-function clampReadingSpeed(wpm) {
-  const n = Math.round(Number(wpm) / READING_SPEED_STEP) * READING_SPEED_STEP;
-  if (!Number.isFinite(n)) return DEFAULT_PASSAGE_SPEED;
-  return Math.max(READING_SPEED_MIN, Math.min(READING_SPEED_MAX, n));
-}
+// Speed constants and clampReadingSpeed() come from rsvp-core.js, loaded first.
 
 // Raw saved settings, upgraded from older versions:
 // - v2.2–2.4 stored live speed changes as speedOffset (WPM added to each
@@ -27,7 +15,7 @@ function readSavedSettings() {
   try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') || {}; } catch {}
 
   if (saved.speedOffset !== undefined) {
-    if (saved.speedOffset) saved.startingSpeed = DEFAULT_PASSAGE_SPEED + Number(saved.speedOffset);
+    if (saved.speedOffset) saved.startingSpeed = PASSAGE_BASE_WPM + Number(saved.speedOffset);
     delete saved.speedOffset;
   }
   if (saved.startingSpeed !== undefined) saved.startingSpeed = clampReadingSpeed(saved.startingSpeed);

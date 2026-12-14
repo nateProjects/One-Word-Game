@@ -47,3 +47,11 @@ These need the site served over HTTPS (e.g. GitHub Pages) to test on a phone.
 - [ ] **Reduce motion.** Turn on the phone's *Reduce motion* (iOS: Accessibility → Motion; Android: Remove animations): no pause pulse, blinking or slide-ins. Pausing should still be obvious (the word dims).
 - [ ] **Gesture hint.** On a phone, the start screen should show "tap the word to pause / swipe ↑ ↓" for the first three story starts, and stop for good after you've swiped or used ▲/▼ once. To see it again: clear site data.
 - [ ] **Landscape on real phones.** Start screen (with Continue), reading, a three-answer question (*The Tell-Tale Heart* questions) and the stats card should all fit without scrolling on most phones. Only checked in Chrome's phone emulation (iPhone 14 and SE sizes).
+
+## v2.6.0 — Pure core and unit tests
+
+Nothing should look or play differently. The logic moved into `rsvp-core.js`, and the old and new engines produce the same output for every word in all three stories.
+
+- [ ] **Installed app updates cleanly.** After deploying, open the installed app online once, then offline: it should play as before. The new `rsvp-core.js` has to be in the offline cache; if it's missing, the story won't start and the console shows `passageWpm is not defined`.
+- [ ] **CI goes green.** The first push runs *Tests* in the repo's Actions tab.
+
