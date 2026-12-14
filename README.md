@@ -70,6 +70,7 @@ manifest.webmanifest — Web app manifest (name, icons, colours) for home-screen
 sw.js               — Service worker: offline caching
 fonts/              — Courier Prime and Space Mono (woff2) with their OFL licences
 icons/              — App icons, Apple touch icon and favicon
+LICENSE             — Apache License 2.0
 test-game.html      — Legacy single-file version (v1.0, kept for reference)
 ```
 
@@ -441,6 +442,19 @@ ___
 | v1.2.0 | Added `{choices: rsvp}` mode — choices play out word by word at RSVP speed; click or space selects the current choice; after 3 full cycles a random choice is picked with a message. |
 | v1.1.0 | Split into separate HTML, CSS, and JS files. Added `ENGINE_VERSION` constant. Parser stubs for `{set}` and `{if}` (silently skipped). Tell-Tale Heart comprehension example. |
 | v1.0.0 | Initial release — single self-contained HTML file. |
+
+---
+
+## License
+
+Copyright 2026 Nate Taylor
+
+The code in this repository is licensed under the [Apache License, Version 2.0](LICENSE).
+
+Bundled third-party material keeps its own terms:
+
+- **Fonts:** Courier Prime and Space Mono, in `fonts/`, are licensed under the SIL Open Font License 1.1 (see `fonts/OFL-CourierPrime.txt` and `fonts/OFL-SpaceMono.txt`).
+- ***The Tell-Tale Heart*** by Edgar Allan Poe (1843), adapted in `story-telltale.js`, is in the public domain.
 
 ---
 
