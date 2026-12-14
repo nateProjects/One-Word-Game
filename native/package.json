@@ -1,0 +1,17 @@
+{
+  "name": "one-word-native",
+  "private": true,
+  "description": "Native app editions of One Word (iOS now, Android later), built with Capacitor from the web files in the repo root.",
+  "type": "module",
+  "scripts": {
+    "build:ios": "node scripts/build-www.mjs ios && cap sync ios",
+    "open:ios": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

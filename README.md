@@ -73,12 +73,14 @@ rsvp-core.js        — Pure logic, no page access: story parser, focus letter, 
 engine.js           — RSVPEngine: drives the page using rsvp-core.js (versioned)
 stories.js          — Story manifest (list of available stories)
 settings-store.js   — Shared settings storage and theme handling (launcher + game)
+edition.js          — Which edition this copy is (web here; the app builds write their own)
 story-forest.js     — Example story: The Forest Path
 story-telltale.js   — Example story: The Tell-Tale Heart (with comprehension questions)
 story-fight.js      — Example story: The Highwayman (combat demo)
 story-lantern.js    — Choice game: The Lantern Deep (inventory, oil and tide clocks, score)
 manifest.webmanifest — Web app manifest (name, icons, colours) for home-screen install
-sw.js               — Service worker: offline caching
+sw.js               — Service worker: offline caching (web edition only)
+native/             — iOS app (Android later), built with Capacitor; see native/README.md
 fonts/              — Courier Prime and Space Mono (woff2) with their OFL licences
 icons/              — App icons, Apple touch icon and favicon
 docs/demo.gif       — Demo of the reading view (used in this README)

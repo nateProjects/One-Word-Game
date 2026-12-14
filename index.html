@@ -205,6 +205,7 @@
   </div>
 </div>
 
+<script src="edition.js"></script>
 <script src="rsvp-core.js"></script>
 <script src="settings-store.js"></script>
 <script src="engine.js"></script>
@@ -561,7 +562,7 @@
 </script>
 <script>
   // Offline support (service workers only run over http/https, not file://)
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  if (EDITION.platform === 'web' && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js');
   }
 </script>
