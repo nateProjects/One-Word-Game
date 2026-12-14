@@ -1,7 +1,7 @@
 // RSVP Story Engine
-// Version 2.2.0
+// Version 2.3.0
 
-const ENGINE_VERSION = '2.2.0';
+const ENGINE_VERSION = '2.3.0';
 
 const SETTINGS_DEFAULTS = {
   darkMode:       true,
@@ -359,6 +359,13 @@ class RSVPEngine {
     // soft start: index into SOFT_START_FACTORS, reset on each interruption
     this.rampStep = 0;
 
+    // button/rotating choices on screen (sequence or rotation mode)
+    this.choiceActive = false;
+
+    // screen wake lock, held while words are flowing
+    this.wakeLock = null;
+    this.wantWakeLock = false;
+
     // v1.2: variable store (recognised by parser but not yet evaluated by engine)
     this.vars = {};
 
@@ -461,6 +468,16 @@ class RSVPEngine {
       this.handleInteract();
     });
 
+    // App sent to the background (tab switch, home button, screen lock):
+    // pause the story so the reader comes back to the word they left.
+    // Choice timers, countdowns and RSVP choice cycling hold while hidden.
+    const onHidden = () => { if (this.isWordFlowing()) this.pause(); };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) onHidden();
+      else if (this.wantWakeLock) this.acquireWakeLock(); // the browser drops it when hidden
+    });
+    window.addEventListener('pagehide', onHidden);
+
     [[this.speedUpBtn, 1], [this.speedDownBtn, -1]].forEach(([btn, dir]) => {
       if (!btn) return;
       btn.addEventListener('click', () => {
@@ -483,6 +500,7 @@ class RSVPEngine {
 
   handleInteract() {
     if (this.atStart) return;
+    if (this.choiceActive) return; // choices are picked with their own buttons
     if (this.rsvpChoiceActive && this.rsvpChoiceCallback) {
       this.rsvpChoiceCallback();
       return;
@@ -528,6 +546,7 @@ class RSVPEngine {
     this.clearTimers();
     this.rsvpChoiceActive = false;
     this.rsvpChoiceCallback = null;
+    this.choiceActive = false;
     this.atStart = false;
     this.paused = false;
     this.pauseHint.classList.remove('visible');
@@ -622,11 +641,48 @@ class RSVPEngine {
   // Called whenever word flow stops for the reader (pause, choice, countdown,
   // stats card, end of passage): banks reading time and re-arms soft start.
   interruptReading() {
+    this.releaseWakeLock();
     if (this.clockStart !== null) {
       this.stats.ms += performance.now() - this.clockStart;
       this.clockStart = null;
     }
     this.rampStep = 0;
+  }
+
+  // True while words are playing: not on the start screen, not paused, and
+  // not waiting on choices, a countdown or the end of the passage.
+  isWordFlowing() {
+    return !this.atStart && !this.paused && !this.choiceActive && !this.rsvpChoiceActive
+      && this.countdownEl.style.display !== 'block'
+      && this.segIndex < this.currentSegments.length;
+  }
+
+  // ── Screen wake lock ────────────────────────
+  // Readers don't touch the screen while words play, so without this the
+  // phone dims and locks mid-story. Held only while words are flowing.
+
+  acquireWakeLock() {
+    this.wantWakeLock = true;
+    if (this.wakeLock || this.wakeLockPending || document.hidden) return;
+    if (!('wakeLock' in navigator)) return;
+    this.wakeLockPending = true;
+    navigator.wakeLock.request('screen').then(lock => {
+      this.wakeLockPending = false;
+      if (!this.wantWakeLock) { lock.release(); return; } // released while pending
+      this.wakeLock = lock;
+      lock.addEventListener('release', () => {
+        if (this.wakeLock === lock) this.wakeLock = null;
+      });
+    }).catch(() => { this.wakeLockPending = false; }); // unsupported / denied: carry on
+  }
+
+  releaseWakeLock() {
+    this.wantWakeLock = false;
+    if (this.wakeLock) {
+      const lock = this.wakeLock;
+      this.wakeLock = null;
+      lock.release().catch(() => {});
+    }
   }
 
   softStartFactor() {
@@ -771,6 +827,7 @@ class RSVPEngine {
     this.wordEl.classList.remove('flashing');
     this.stats.words++;
     this.startReadingClock();
+    this.acquireWakeLock();
     const ramp = this.softStartFactor();
 
     if (!(this.settings.hardMode || this.settings.skipEffects) && token.spelled) {
@@ -863,6 +920,7 @@ class RSVPEngine {
     this.countdownEl.style.display = 'block';
     let i = 0;
     const show = () => {
+      if (document.hidden) { this.wordTimeout = setTimeout(show, 500); return; }
       if (i >= sequence.length) {
         this.countdownEl.style.display = 'none';
         callback();
@@ -935,6 +993,7 @@ class RSVPEngine {
     };
 
     const advance = () => {
+      if (document.hidden) { this.wordTimeout = setTimeout(advance, 500); return; }
       if (wordIndex === 0) {
         currentWords = choices[choiceIndex].text.split(/\s+/);
         this.rsvpChoiceCallback = () => exit(choices[choiceIndex]);
@@ -978,6 +1037,7 @@ class RSVPEngine {
 
     this.wordEl.innerHTML = '';
     this.instructionsEl.innerHTML = '';
+    this.choiceActive = true;
 
     if (mode === 'sequence' || choices.length === 1) {
       this.choicesEl.innerHTML = '';
@@ -1018,6 +1078,7 @@ class RSVPEngine {
 
       showCurrent();
       this.rotationInterval = setInterval(() => {
+        if (document.hidden) return;
         idx = (idx + 1) % choices.length;
         showCurrent();
       }, 1600);
@@ -1027,6 +1088,7 @@ class RSVPEngine {
       let remaining = timer;
       this.timerEl.textContent = `${remaining}s`;
       this.timerInterval = setInterval(() => {
+        if (document.hidden) return; // don't let a choice expire while the app is in the background
         remaining--;
         this.timerEl.textContent = `${remaining}s`;
         if (remaining <= 3) this.timerEl.classList.add('urgent');

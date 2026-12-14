@@ -15,3 +15,12 @@ Things to check by playing through the stories.
 - [ ] **Long words on a phone with Fixed focus point on.** A long word can get quite small (~17px for "incomprehensibilities" at 375px wide), because a pinned word needs room for its longer side on both sides of the centre. Decide whether that's acceptable or whether very long words should unpin.
 - [ ] **Stats card then choices.** At each ending, the stats card waits for a click before the *Play again* choice appears. Check that flow feels right versus showing both together.
 - [ ] **Effective WPM looks low.** It includes natural-pacing and soft-start time, so it comes out below the WPM setting (e.g. 259 effective at 325–425 WPM in the forest story). Decide whether that's the number you want to show.
+
+## v2.3.0 — Phone basics
+
+- [ ] **Background pause on a real phone.** Mid-story, switch apps, lock the screen and switch tabs: each time you should come back paused on the same word, and tapping resumes. Also check a timed choice (the fight story's 6s *Sword/Shield/Dodge*): the timer should freeze while away. Only tested with simulated events.
+- [ ] **Screen stays awake.** Read for longer than the phone's auto-lock time without touching it; the screen shouldn't dim. It's allowed to sleep when paused, at choices and at endings. On iOS, the Wake Lock API needs Safari 16.4+, and may only work in a home-screen web app on some versions. Check what happens in plain Safari too.
+- [ ] **Safe areas.** On a notched iPhone, check portrait and landscape: the header, corner labels, notification toast and settings panel should stay clear of the notch and home indicator.
+- [ ] **Address bar.** In iOS Safari and Android Chrome, scroll or tap so the address bar shows and hides: the word should stay centred without the layout jumping.
+- [ ] **Launcher scrolling.** With the phone in landscape, all story cards should be reachable by scrolling. Note the fixed *RSVP//ENGINE* corner label overlaps the *STORIES* heading at the top (this was already the case before v2.3.0).
+- [ ] **Spelled-out word interrupted.** If the app is backgrounded while a `!!word!!` is being spelled out, resuming moves on to the next word rather than re-spelling it (same as a manual pause today). Decide if that's OK.

@@ -23,6 +23,8 @@ Stories are written in plain text using a lightweight markup language described 
 | Faster / slower (±25 WPM) | ↑ / ↓ | Swipe up / down on the word, or the ▲ / ▼ buttons by the speed readout |
 | Pick a choice | ↑ ↓ ← → then Enter, or 1–9 | Tap the choice |
 
+**On phones and tablets:** switching apps, locking the screen or switching tabs pauses the story on the current word, and choice timers, countdowns and RSVP choices wait until you're back. While words are playing the screen is kept awake, so it doesn't dim or lock mid-story (where the browser supports the Screen Wake Lock API). The layout follows the browser's address bar as it shows and hides, and keeps clear of notches and the home indicator.
+
 Speed changes are an offset on each passage's own `{speed:}`, so a slow passage stays slower than a fast one. The offset shows in the header, e.g. `325 WPM (+25)`, and is remembered between sessions. Speed can't be changed in hard mode or when *Lock at this speed* is on.
 
 ---
@@ -367,6 +369,9 @@ ___
 | Soft start | ✅ Complete |
 | Live speed control (keys, buttons, swipe) | ✅ Complete |
 | End-of-story reading stats `{stats}` | ✅ Complete |
+| Pause when app is backgrounded | ✅ Complete |
+| Keep screen awake while reading | ✅ Complete |
+| Mobile viewport height & safe areas (notch, home indicator) | ✅ Complete |
 | External story file loading | 🔲 Planned |
 
 ---
@@ -375,6 +380,7 @@ ___
 
 | Version | Changes |
 |---------|---------|
+| v2.3.0 | Phone basics: the story pauses when the app is backgrounded or closed (`visibilitychange` / `pagehide`), and choice timers, rotating choices, countdowns and RSVP choices hold while hidden. The screen is kept awake while words are flowing (Screen Wake Lock API), released at pauses, choices and endings. Layout uses `100dvh` so it follows mobile browser bars, and safe-area padding (`viewport-fit=cover`) keeps content clear of notches and the home indicator. The launcher's story list now scrolls when it's taller than the screen. Tapping the word area during button choices no longer shows a "paused" hint. |
 | v2.2.0 | Soft start: the first three words after an interruption stay up longer (×1.6/×1.3/×1.1); on by default. Live speed control: ↑/↓ keys, on-screen ▲/▼ buttons and vertical swipes change speed by 25 WPM as an offset on each passage's speed, remembered between sessions. Reading stats: `{stats}` markup shows words read, active reading time and effective WPM; shown automatically at dead-end passages; saved with progress. Shrink-to-fit now also applies when *Fixed focus point* is off and to spelled-out words. All three stories end with `{stats}`. |
 | v2.1.0 | Fixed focus point: each word is split around its optimal recognition point, which stays pinned to the centre line between guide ticks. Long words shrink to fit. The anchor highlight now uses the same focus letter, and now also shows in hard mode, with *Skip formatting*, and on `{{var}}` words. Natural pacing: extra display time at sentence and clause ends, numbers, line ends and paragraph breaks, with Off/Light/Normal/Strong strength. Single `!` punctuation is no longer dropped in plain-text modes. Words inside `{if}` blocks now inherit the passage's `anchor` and `speed`. |
 | v2.0.0 | Auto-save progress: passage name and variable state saved to localStorage on every passage transition (`rsvp-save-{storyId}` key). Start screen shows CONTINUE ▶ (filled, primary) if a valid save exists for the current story, alongside BEGIN ▶ (outlined, fresh start). BEGIN clears the save. Each story has its own independent save slot. |

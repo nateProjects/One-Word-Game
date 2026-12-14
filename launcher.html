@@ -2,11 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>RSVP//ENGINE</title>
 <link rel="stylesheet" href="style.css">
 <style>
+  /* The story list can be taller than a phone screen: let it scroll.
+     "safe center" centres a short list but starts a long one at the top,
+     so the first card is never pushed out of reach. */
+  body {
+    overflow-y: auto;
+    justify-content: safe center;
+  }
   #launcher {
+    padding: 24px 0;
     width: min(700px, 95vw);
     display: flex;
     flex-direction: column;
