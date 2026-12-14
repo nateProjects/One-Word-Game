@@ -292,6 +292,14 @@ test('parser builds passages, segments and tokens', () => {
   assert.equal(passages.end.segments.at(-1).type, 'stats');
 });
 
+test('a passage can set the place name shown in the header', () => {
+  const { passages } = new RSVPParser().parse('###a###\n{speed: 280, place: The Still Lake}\nHello.\n\n###b###\n{place: Wren\'s Store}\nHi.');
+  assert.equal(passages.a.settings.place, 'The Still Lake');
+  assert.equal(passages.a.settings.speed, 280);
+  assert.equal(passages.b.settings.place, "Wren's Store");
+  assert.equal(passages.b.segments[0].words[0].rawText, 'Hi.');   // the settings line isn't read out
+});
+
 test('spell-out and flash markers allow punctuation outside them', () => {
   const words = new RSVPParser().parse('###a###\nrunning !!water!!. "??Run!??" ??FIGHT.?? !!fox!! plain!').passages.a.segments[0].words;
   const flags = words.map(w => [w.rawText, w.spelled, w.flash]);
@@ -305,9 +313,12 @@ test('spell-out and flash markers allow punctuation outside them', () => {
   ]);
 });
 
-test('every bundled story parses, and every choice leads somewhere', () => {
+test('every story in the manifest parses, and every choice and jump leads somewhere', () => {
   const root = path.join(__dirname, '..');
-  for (const file of ['story-forest.js', 'story-telltale.js', 'story-fight.js']) {
+  const manifest = {};
+  vm.createContext(manifest);
+  vm.runInContext(fs.readFileSync(path.join(root, 'stories.js'), 'utf8') + ';this.M = STORY_MANIFEST', manifest);
+  for (const file of manifest.M.map(s => `story-${s.id}.js`)) {
     const ctx = {};
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8') + ';this.T = GAME_TEXT', ctx);
@@ -318,6 +329,7 @@ test('every bundled story parses, and every choice leads somewhere', () => {
     const dests = [];
     const walk = segs => segs.forEach(s => {
       if (s.type === 'choices') s.choices.forEach(c => dests.push(c.dest));
+      if (s.type === 'jump') dests.push(s.dest);
       if (s.type === 'if') walk(s.segments);
     });
     names.forEach(n => walk(passages[n].segments));

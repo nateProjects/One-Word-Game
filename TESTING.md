@@ -63,3 +63,11 @@ Nothing should look or play differently. The logic moved into `rsvp-core.js`, an
 - [ ] **2 and 3 words per step.** Does reading phrases feel natural at your speed? You may want to speed up, since WPM keeps its meaning and a 3-word group stays up three times as long. Check that the jump between centred groups and lone effect words isn't jarring.
 - [ ] **Old Hard mode carries over.** If Hard mode was on before updating, Difficulty should show Hard, and the story list should still say every story plays at 900 WPM.
 - [ ] **Spell-out with punctuation.** `!!water!!.` in *The Forest Path* and `!!hell!!.` in *The Tell-Tale Heart* now spell out letter by letter, full stop included, then get the sentence pause. Check they look right.
+
+## v2.7.1 — The Lantern Deep
+
+- [ ] **Play it through a few times.** Try each pair of items. Is the oil gauge tense without being unfair? In simulation, a reader who picks the sensible option three times in four escapes about 77% of the time, and about half of those runs bring up all three relics.
+- [ ] **Clues land at speed.** The Honeycomb (cold air, the water sound, the low soot mark), the pale and dark stones, and "cold air runs to the way out" all reward reading carefully. Are they findable at your usual speed, or too easy?
+- [ ] **Timed choices.** The boat (6s), the Deep (10s) and the climb out (8s): is there enough time on a phone? When the timer runs out, the first option is chosen.
+- [ ] **Stepping stones (RSVP choice).** If you don't pick, it chooses at random after three cycles, which is a coin flip on the pale stone. Too harsh?
+- [ ] **Header place names.** The header should show locations (*The Ribbed Gallery*, *The Still Lake*), never internal names like *gallery-choose*.

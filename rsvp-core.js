@@ -492,6 +492,8 @@ class RSVPParser {
     const speedMatch = str.match(/speed\s*:\s*(\d+)/);
     if (speedMatch) settings.speed = parseInt(speedMatch[1]);
     if (str.includes('anchor: yes') || str.includes('anchor:yes')) settings.anchor = true;
+    const placeMatch = str.match(/(?:^|,)\s*place\s*:\s*([^,]+)/);
+    if (placeMatch) settings.place = placeMatch[1].trim();
   }
 
   tokeniseLine(line, settings) {

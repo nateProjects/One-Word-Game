@@ -75,6 +75,7 @@ settings-store.js   — Shared settings storage and theme handling (launcher + g
 story-forest.js     — Example story: The Forest Path
 story-telltale.js   — Example story: The Tell-Tale Heart (with comprehension questions)
 story-fight.js      — Example story: The Highwayman (combat demo)
+story-lantern.js    — Choice game: The Lantern Deep (inventory, oil and tide clocks, score)
 manifest.webmanifest — Web app manifest (name, icons, colours) for home-screen install
 sw.js               — Service worker: offline caching
 fonts/              — Courier Prime and Space Mono (woff2) with their OFL licences
@@ -173,6 +174,7 @@ Place a settings block on the first line of a passage:
 |---------|--------|---------|-------------|
 | `speed` | integer (WPM) | 300 | This passage's speed at the default reading speed of 300; scales with the reader's speed |
 | `anchor` | `yes` / `no` | `no` | Highlight the focus letter of each word (about a third of the way in) |
+| `place` | text | the passage name | What the header shows while this passage plays, e.g. `{speed: 300, place: The Still Lake}`. Lets several passages share one location name |
 
 ### Focus Point and Natural Pacing
 
