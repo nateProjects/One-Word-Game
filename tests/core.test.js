@@ -292,6 +292,19 @@ test('parser builds passages, segments and tokens', () => {
   assert.equal(passages.end.segments.at(-1).type, 'stats');
 });
 
+test('spell-out and flash markers allow punctuation outside them', () => {
+  const words = new RSVPParser().parse('###a###\nrunning !!water!!. "??Run!??" ??FIGHT.?? !!fox!! plain!').passages.a.segments[0].words;
+  const flags = words.map(w => [w.rawText, w.spelled, w.flash]);
+  assert.deepEqual(flags, [
+    ['running', false, false],
+    ['water.', true, false],
+    ['"Run!"', false, true],
+    ['FIGHT.', false, true],
+    ['fox', true, false],
+    ['plain!', false, false],
+  ]);
+});
+
 test('every bundled story parses, and every choice leads somewhere', () => {
   const root = path.join(__dirname, '..');
   for (const file of ['story-forest.js', 'story-telltale.js', 'story-fight.js']) {

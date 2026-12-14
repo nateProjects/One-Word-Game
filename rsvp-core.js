@@ -324,6 +324,10 @@ function resolveVars(vars, text) {
   return text.replace(/\{\{(\w+)\}\}/g, (_, name) => vars[name] ?? '');
 }
 
+// A whole word in !!spell-out!! or ??flash?? markers, allowing punctuation
+// outside them: "!!water!!." or '"??Run!??"'. Groups: lead, marker, inner, trail.
+const EFFECT_WORD_RE = /^([("'“‘\[]*)(!!|\?\?)(.+?)\2([.,;:!?…"'”’)\]—–-]*)$/;
+
 // ─────────────────────────────────────────────
 //  PARSER
 // ─────────────────────────────────────────────
@@ -498,9 +502,10 @@ class RSVPParser {
       let word = words[i];
       const wpmBoost  = this.getSpeedBoost(word);
       const cleanWord = this.stripSpeedMarkers(word);
-      const spelled   = /^!!.+!!$/.test(cleanWord);
-      const flash     = !spelled && /^\?\?.+\?\?$/.test(cleanWord);
-      const inner     = (spelled || flash) ? cleanWord.slice(2, -2) : cleanWord;
+      const effect    = cleanWord.match(EFFECT_WORD_RE);
+      const spelled   = !!effect && effect[2] === '!!';
+      const flash     = !!effect && effect[2] === '??';
+      const inner     = effect ? effect[1] + effect[3] + effect[4] : cleanWord;
       const html      = this.applyInlineFormatting(inner);
 
       tokens.push({
