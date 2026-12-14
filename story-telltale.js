@@ -1,19 +1,12 @@
 // The Tell-Tale Heart — Edgar Allan Poe (1843) — Public Domain
 // Adapted for the RSVP Story Engine with comprehension questions
-// (skipped in reading mode: see {if: !quiz_mode} before each question)
+// (each chapter ends in a {quiz} block, skipped in reading mode)
 
 const GAME_TEXT = `
 # The Tell-Tale Heart
 
 ###intro###
 {speed: 300, anchor: yes, chapter: The Eye}
-{set: score = 0}
-{set: asked = 0}
-{set: q1_done = false}
-{set: q2_done = false}
-{set: q3_done = false}
-{set: q4_done = false}
-{set: q5_done = false}
 
 ==TRUE!==
 
@@ -103,47 +96,17 @@ Now, you may think me mad.
 
 But consider.
 
-{if: !quiz_mode}
-<<chapter-2>>
-{/if}
-{choices}
-[What first troubled the narrator?]<<q1-prompt>>
-{/choices}
-
-
-%% ── QUESTION 1 ────────────────────────────── %%
-
-###q1-prompt###
-{speed: 320}
+{quiz}
+___
 
 What **first** troubled the narrator
 
 about the old man?
 
-{choices}
-[His pale, filmed eye]<<q1-correct>>
-[His rasping, hollow cough]<<q1-wrong>>
-[His cold and mocking laugh]<<q1-wrong>>
-{/choices}
-
-###q1-correct###
-{if: !q1_done}
-{set: score += 1}
-{set: asked += 1}
-{set: q1_done = true}
-{/if}
-<<q1-feedback>>
-
-###q1-wrong###
-{if: !q1_done}
-{set: asked += 1}
-{set: q1_done = true}
-{/if}
-<<q1-feedback>>
-
-###q1-feedback###
-{speed: 300}
-
+[His pale, filmed eye]{correct}
+[His rasping, hollow cough]
+[His cold and mocking laugh]
+---
 *The ==vulture eye== —*
 
 *pale blue, with a film over it.*
@@ -151,6 +114,7 @@ about the old man?
 *Whenever it fell upon the narrator,*
 
 *his **blood ran cold**.*
+{/quiz}
 
 <<chapter-2>>
 
@@ -266,47 +230,17 @@ to suspect that every night, just at **midnight**,
 
 I looked in upon him while he slept.
 
-{if: !quiz_mode}
-<<chapter-3>>
-{/if}
-{choices}
-[A question about the vigil]<<q2-prompt>>
-{/choices}
-
-
-%% ── QUESTION 2 ────────────────────────────── %%
-
-###q2-prompt###
-{speed: 320}
+{quiz}
+___
 
 For how many nights did the narrator watch
 
 before the old man **woke**?
 
-{choices}
-[Seven]<<q2-correct>>
-[Three]<<q2-wrong>>
-[Nine]<<q2-wrong>>
-{/choices}
-
-###q2-correct###
-{if: !q2_done}
-{set: score += 1}
-{set: asked += 1}
-{set: q2_done = true}
-{/if}
-<<q2-feedback>>
-
-###q2-wrong###
-{if: !q2_done}
-{set: asked += 1}
-{set: q2_done = true}
-{/if}
-<<q2-feedback>>
-
-###q2-feedback###
-{speed: 300}
-
+[Seven]{correct}
+[Three]
+[Nine]
+---
 **Seven** long nights —
 
 every night just at ==midnight==.
@@ -314,6 +248,7 @@ every night just at ==midnight==.
 But the Evil Eye was always closed.
 
 And so the work could not be done.
+{/quiz}
 
 <<chapter-3>>
 
@@ -609,45 +544,15 @@ I had been too wary for that.
 
 A tub had caught all.
 
-{if: !quiz_mode}
-<<chapter-4>>
-{/if}
-{choices}
-[A question about the concealment]<<q3-prompt>>
-{/choices}
-
-
-%% ── QUESTION 3 ────────────────────────────── %%
-
-###q3-prompt###
-{speed: 320}
+{quiz}
+___
 
 Where did the narrator **hide** the body?
 
-{choices}
-[Beneath the floorboards]<<q3-correct>>
-[In the garden, under the roses]<<q3-wrong>>
-[Weighted and cast in the river]<<q3-wrong>>
-{/choices}
-
-###q3-correct###
-{if: !q3_done}
-{set: score += 1}
-{set: asked += 1}
-{set: q3_done = true}
-{/if}
-<<q3-feedback>>
-
-###q3-wrong###
-{if: !q3_done}
-{set: asked += 1}
-{set: q3_done = true}
-{/if}
-<<q3-feedback>>
-
-###q3-feedback###
-{speed: 300}
-
+[Beneath the floorboards]{correct}
+[In the garden, under the roses]
+[Weighted and cast in the river]
+---
 He lifted three planks from the ==chamber floor==,
 
 deposited the body between the scantlings,
@@ -657,6 +562,7 @@ and replaced the boards so cunningly
 that no human eye could detect
 
 anything **wrong**.
+{/quiz}
 
 <<chapter-4>>
 
@@ -748,45 +654,15 @@ They sat, and while I answered cheerily,
 
 they chatted of ==familiar things==.
 
-{if: !quiz_mode}
-<<chapter-5>>
-{/if}
-{choices}
-[A question about the police]<<q4-prompt>>
-{/choices}
-
-
-%% ── QUESTION 4 ────────────────────────────── %%
-
-###q4-prompt###
-{speed: 320}
+{quiz}
+___
 
 Why did the **police** come to the house?
 
-{choices}
-[A neighbour had reported hearing a shriek]<<q4-correct>>
-[The old man had been reported missing]<<q4-wrong>>
-[They had seen the narrator acting strangely]<<q4-wrong>>
-{/choices}
-
-###q4-correct###
-{if: !q4_done}
-{set: score += 1}
-{set: asked += 1}
-{set: q4_done = true}
-{/if}
-<<q4-feedback>>
-
-###q4-wrong###
-{if: !q4_done}
-{set: asked += 1}
-{set: q4_done = true}
-{/if}
-<<q4-feedback>>
-
-###q4-feedback###
-{speed: 300}
-
+[A neighbour had reported hearing a shriek]{correct}
+[The old man had been reported missing]
+[They had seen the narrator acting strangely]
+---
 A neighbour had heard a ==shriek== in the night.
 
 Suspicion of foul play was aroused.
@@ -794,6 +670,7 @@ Suspicion of foul play was aroused.
 Three officers came
 
 to **search the premises**.
+{/quiz}
 
 <<chapter-5>>
 
@@ -949,47 +826,17 @@ here, here! —*
 
 *It is the ==beating of his hideous heart!=="*
 
-{if: !quiz_mode}
-<<ending>>
-{/if}
-{choices}
-[One final question]<<q5-prompt>>
-{/choices}
-
-
-%% ── QUESTION 5 ────────────────────────────── %%
-
-###q5-prompt###
-{speed: 320}
+{quiz}
+___
 
 What sound drove the narrator
 
 to **confess**?
 
-{choices}
-[The beating of the dead man's heart]<<q5-correct>>
-[The tread of police boots on the floor]<<q5-wrong>>
-[The voice of the old man calling out]<<q5-wrong>>
-{/choices}
-
-###q5-correct###
-{if: !q5_done}
-{set: score += 1}
-{set: asked += 1}
-{set: q5_done = true}
-{/if}
-<<q5-feedback>>
-
-###q5-wrong###
-{if: !q5_done}
-{set: asked += 1}
-{set: q5_done = true}
-{/if}
-<<q5-feedback>>
-
-###q5-feedback###
-{speed: 280}
-
+[The beating of the dead man's heart]{correct}
+[The tread of police boots on the floor]
+[The voice of the old man calling out]
+---
 The narrator became convinced he could hear
 
 the ==beating of the old man's heart==
@@ -1001,6 +848,7 @@ Whether real or imagined,
 the sound drove him to madness —
 
 and to **confession**.
+{/quiz}
 
 <<ending>>
 
@@ -1018,14 +866,11 @@ ___
 
 ___
 
-%% Only questions actually answered count: jumping ahead with the     %%
-%% contents skips some, and a question answered twice counts the first %%
-%% answer only.                                                        %%
-{if: quiz_mode}
-{if: asked == 5}
-You scored {{score}} out of 5.
+{quizscore}
 
-{if: score >= 4}
+%% Verdicts only after all five questions (not after jumping ahead) %%
+{if: quiz_complete}
+{if: quiz_score >= 4}
 ==Sharp reader.==
 
 You followed the narrative closely.
@@ -1033,8 +878,8 @@ You followed the narrative closely.
 The Tell-Tale Heart does not forgive inattention.
 {/if}
 
-{if: score >= 2}
-{if: score < 4}
+{if: quiz_score >= 2}
+{if: quiz_score < 4}
 A reasonable read.
 
 Some details slipped past.
@@ -1043,16 +888,10 @@ Perhaps the narrator's ==anxiety== was contagious.
 {/if}
 {/if}
 
-{if: score < 2}
+{if: quiz_score < 2}
 The eye was watching.
 
 You were **not**.
-{/if}
-{/if}
-{if: asked < 5}
-{if: asked > 0}
-You answered {{asked}} of the 5 questions, and got {{score}} right.
-{/if}
 {/if}
 {/if}
 
