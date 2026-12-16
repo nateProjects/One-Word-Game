@@ -60,7 +60,7 @@ function applyTheme(settings) {
   document.body.classList.toggle('light-mode', resolveLightMode(settings));
   // Browser / status bar colour follows the theme
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0f';
+  if (meta) meta.content = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#000000';
 }
 
 // Re-apply when the system theme changes (only matters for theme: 'system').
