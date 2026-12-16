@@ -62,16 +62,17 @@
 }
 
 :root {
-  --bg: #0d0d0f;
-  --surface: #141416;
-  --border: #2a2a2e;
-  --text: #e8e6e0;
-  --dim: #6b6965;
-  --accent: #e8c87a;
-  --accent2: #7ab8e8;
-  --danger: #e87a7a;
-  --highlight-bg: #2a2500;
-  --highlight-text: #e8c87a;
+  /* Apple system palette, dark: systemBackground, systemGray6/4, label, blue, indigo, red, yellow */
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --border: #3a3a3c;
+  --text: #ffffff;
+  --dim: #98989d;
+  --accent: #0091ff;
+  --accent2: #6d7cff;
+  --danger: #ff4245;
+  --highlight-bg: #3a3000;
+  --highlight-text: #ffd60a;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -266,7 +267,7 @@ body:not(.no-anchor-letter) #word .anchor-letter * { color: var(--accent); }
 body.no-progress #progress-bar { visibility: hidden; }
 
 /* Text formatting */
-#word strong, #word b { font-weight: 700; color: #fff; }
+#word strong, #word b { font-weight: 700; color: var(--text); }
 #word em, #word i { font-style: italic; color: var(--accent2); }
 #word s { text-decoration: line-through; color: var(--dim); }
 #word mark { background: var(--highlight-bg); color: var(--highlight-text); padding: 0 4px; }
@@ -538,18 +539,22 @@ body.no-progress #progress-bar { visibility: hidden; }
 
 /* ─── Light mode ─────────────────────────────── */
 body.light-mode {
-  --bg: #f4f2ed;
-  --surface: #eae8e3;
-  --border: #cac8c4;
-  --text: #1c1c1e;
-  --dim: #8a8884;
-  --accent: #8a6200;
-  --accent2: #1a5a8a;
-  --danger: #cc3333;
-  --highlight-bg: #fff3cc;
-  --highlight-text: #8a6200;
+  /* Apple system palette, light, increased-contrast accents */
+  --bg: #ffffff;
+  --surface: #f2f2f7;
+  --border: #c7c7cc;
+  --text: #000000;
+  --dim: #545458;
+  --accent: #1e6ef4;
+  --accent2: #564ade;
+  --danger: #e9152d;
+  --highlight-bg: #fff1bf;
+  --highlight-text: #7a4f00;
 }
 body.light-mode::before { opacity: 0; }
+body.light-mode #word .w-ctx { opacity: 0.7; }
+body.light-mode .speed-btn.locked { opacity: 0.55; }
+body.light-mode .s-row.disabled { opacity: 0.55; }
 
 /* ─── Header back link ───────────────────────── */
 #back-link {
@@ -887,16 +892,17 @@ a, button, #rotating-word { touch-action: manipulation; }
 
 /* ─── High contrast theme ───────────────── */
 body.high-contrast {
-  --bg: #000;
-  --surface: #111;
-  --border: #fff;
-  --text: #fff;
-  --dim: #bbb;
-  --accent: #ff0;
-  --accent2: #0ff;
-  --danger: #f66;
-  --highlight-bg: #221;
-  --highlight-text: #ff0;
+  /* Apple system palette, dark, increased contrast */
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --border: #ffffff;
+  --text: #ffffff;
+  --dim: #c7c7cc;
+  --accent: #5cb8ff;
+  --accent2: #a7aaff;
+  --danger: #ff6165;
+  --highlight-bg: #3a3000;
+  --highlight-text: #fedf43;
 }
 
 body.high-contrast::before { opacity: 0; }
