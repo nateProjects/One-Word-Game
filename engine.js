@@ -1,7 +1,7 @@
 // RSVP Story Engine
 // Version 2.9.0
 
-const ENGINE_VERSION = '2.9.2';
+const ENGINE_VERSION = '2.9.3';
 
 const SETTINGS_DEFAULTS = {
   theme:          'system',   // 'system' | 'dark' | 'light'

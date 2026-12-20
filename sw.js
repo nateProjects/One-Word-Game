@@ -27,6 +27,7 @@ const FONT_FILES = [
 const PRECACHE = [
   'launcher.html',
   'index.html',
+  'privacy.html',
   'edition.js',
   'style.css',
   'rsvp-core.js',
